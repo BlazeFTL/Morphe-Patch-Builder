@@ -1,0 +1,5 @@
+LOGDIR="$1"
+echo "FAILED|cancelled" > "$LOGDIR/status.txt"
+pkill -f "mppb""-build-marker"
+pkill -f "Gradle""WrapperMain"
+pkill -f "Gradle""Daemon"
