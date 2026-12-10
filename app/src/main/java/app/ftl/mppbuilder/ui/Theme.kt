@@ -1,16 +1,15 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
-
 package app.ftl.mppbuilder.ui
 
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 private val LightScheme = lightColorScheme(
     primary = Color(0xFF4A4DB5),
@@ -52,12 +51,17 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(32.dp)
 )
 
+private val BaseType = Typography()
+private val AppType = BaseType.copy(
+    titleMedium = BaseType.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+)
+
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
-    MaterialExpressiveTheme(
+    MaterialTheme(
         colorScheme = LightScheme,
-        motionScheme = MotionScheme.expressive(),
         shapes = AppShapes,
+        typography = AppType,
         content = content
     )
 }
