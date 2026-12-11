@@ -18,6 +18,7 @@ export ANDROID_HOME="$HOME/android-sdk" ANDROID_SDK_ROOT="$HOME/android-sdk"
 export GITHUB_ACTOR="${GUSER:-local}" GITHUB_TOKEN="${GKEY:-local}"
 export GRADLE_OPTS="-Dorg.gradle.native=false -Xmx512m"
 java -version 2>&1 | head -1
+"$PREFIX/bin/aapt2" version >/dev/null 2>&1 || fail "aapt2 cannot run: $("$PREFIX/bin/aapt2" version 2>&1 | head -1 | cut -c1-140). Tap Install toolchain to upgrade Termux packages."
 
 WORK="$HOME/mpp-work/$NAME"
 mkdir -p "$WORK"

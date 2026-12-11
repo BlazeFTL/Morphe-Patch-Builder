@@ -13,8 +13,10 @@ T0=$(date +%s)
 
 echo "[1/3] Packages"
 apt-get update -y -o Dpkg::Options::=--force-confold || fail "apt update failed"
+apt-get upgrade -y -o Dpkg::Options::=--force-confold || fail "package upgrade failed"
 apt-get install -y -o Dpkg::Options::=--force-confold openjdk-21 git rsync aapt2 curl unzip procps || fail "package install failed"
 java -version 2>&1 | head -1
+aapt2 version >/dev/null 2>&1 || fail "aapt2 cannot run: $(aapt2 version 2>&1 | head -1 | cut -c1-140)"
 aapt2 version 2>&1 | head -1
 
 echo "[2/3] Android SDK licenses"
