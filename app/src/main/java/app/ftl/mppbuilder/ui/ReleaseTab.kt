@@ -1,0 +1,249 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package app.ftl.mppbuilder.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.ftl.mppbuilder.MainViewModel
+import app.ftl.mppbuilder.Releaser
+import app.ftl.mppbuilder.UiState
+
+@Composable
+internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSetup: () -> Unit) {
+    val ctx = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(vm::pickMpp)
+    }
+    var confirm by remember { mutableStateOf(false) }
+    var advanced by remember { mutableStateOf(false) }
+    val repo = s.active
+    if (repo == null) {
+        SectionCard("Release") {
+            Text(
+                "Add a repository first.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FilledTonalButton(onClick = goRepo) { Text("Open Repository") }
+        }
+        return
+    }
+
+    val r = s.rel
+    val f = Releaser.form(s)
+    val key = "${f.owner}/${f.repo}"
+    LaunchedEffect(key, s.cbToken, f.remoteOk) { vm.loadReleases() }
+    val canPublish = f.remoteOk && s.cbToken.isNotBlank() && f.fileName.isNotEmpty() && !r.busy && !s.busy
+
+    SectionCard("Where it goes") {
+        if (!f.remoteOk) {
+            Text(
+                "This folder is not linked to a Codeberg repository. Link it in the Repository tab first.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+            FilledTonalButton(onClick = goRepo) { Text("Open Repository") }
+        } else {
+            Text(key, style = MaterialTheme.typography.titleMedium)
+            Text(
+                when {
+                    r.loading -> "Checking latest release"
+                    r.latestTag.isEmpty() -> "No release found yet."
+                    else -> "Latest release: ${r.latestTag}"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (r.loadError.isNotEmpty()) {
+                Text(r.loadError, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            }
+            if (s.cbToken.isBlank()) {
+                Text(
+                    "Connect Codeberg in Setup to publish.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+                FilledTonalButton(onClick = goSetup) { Text("Open Setup") }
+            } else {
+                TextButton(onClick = { vm.loadReleases(true) }, enabled = !r.loading) { Text("Refresh") }
+            }
+        }
+    }
+
+    SectionCard("File to upload") {
+        if (f.fileName.isEmpty()) {
+            Text(
+                "No .mpp yet. Build one in the Build tab, or choose a file.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Text(f.fileName, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+            Text(
+                if (r.fileUri.isNotEmpty()) "A file you chose" else "Your last build",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilledTonalButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Choose a file") }
+            if (r.fileUri.isNotEmpty() && s.lastMpp.isNotEmpty()) {
+                OutlinedButton(onClick = { vm.editRelease { it.copy(fileUri = "", fileName = "") } }) {
+                    Text("Use last build")
+                }
+            }
+        }
+    }
+
+    SectionCard("Release details") {
+        PathField("Version", f.version, { v -> vm.editRelease { it.copy(version = v) } }, null)
+        if (f.fileVersion != null && f.fileVersion != f.version) {
+            Text(
+                "This file was built as ${f.fileVersion}, but you are releasing ${f.version}. Rebuild with Version override ${f.version} so the file and the bundle match.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+            TextButton(onClick = { vm.setVersion(f.version) }) { Text("Set build version to ${f.version}") }
+        }
+        OutlinedTextField(
+            value = r.notes,
+            onValueChange = { v -> vm.editRelease { it.copy(notes = v) } },
+            label = { Text("Release notes") },
+            placeholder = { Text(f.notes) },
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Update ${r.bundlePath} on ${f.branch}", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Points Morphe Manager at the new file and version.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = r.updateBundle, onCheckedChange = { v -> vm.editRelease { it.copy(updateBundle = v) } })
+        }
+        TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide advanced" else "Advanced") }
+        if (advanced) {
+            AutoField("Tag", r.tag, f.tag) { v -> vm.editRelease { it.copy(tag = v) } }
+            AutoField("File name on the release", r.assetName, f.assetName) { v -> vm.editRelease { it.copy(assetName = v) } }
+            AutoField("Branch the tag points at", r.branch, f.branch) { v -> vm.editRelease { it.copy(branch = v) } }
+            PathField("Bundle file", r.bundlePath, { v -> vm.editRelease { it.copy(bundlePath = v) } }, null)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Mark as pre-release", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Switch(checked = r.prerelease, onCheckedChange = { v -> vm.editRelease { it.copy(prerelease = v) } })
+            }
+        }
+    }
+
+    Text(
+        "Will create ${f.tag}, upload ${f.assetName}" +
+            (if (r.updateBundle) " and set version ${f.version} in ${r.bundlePath} on ${f.branch}." else "."),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    if (r.busy) {
+        BusyCard(r.step, -1, null)
+    } else {
+        Button(
+            onClick = { confirm = true },
+            enabled = canPublish,
+            modifier = Modifier.fillMaxWidth().height(64.dp),
+            shape = RoundedCornerShape(22.dp)
+        ) { Text("Publish ${f.tag}", style = MaterialTheme.typography.titleMedium) }
+    }
+
+    if (r.doneMsg.isNotEmpty()) {
+        NoteCard(
+            if (r.bundleError.isEmpty()) "${r.doneMsg}${if (r.updateBundle) " and updated ${r.bundlePath}." else "."}" else r.doneMsg
+        )
+        if (r.doneUrl.isNotEmpty()) {
+            OutlinedButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.doneUrl))) }) {
+                Text("Open release page")
+            }
+        }
+        if (r.bundleError.isEmpty() && r.updateBundle) {
+            Text(
+                "Codeberg now has one newer commit than your folder. Use \"Get latest\" in the Repository tab if you want it here.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+    if (r.bundleError.isNotEmpty()) {
+        ErrorCard("The release is published, but ${r.bundlePath} was not updated: ${r.bundleError}")
+        FilledTonalButton(onClick = vm::retryBundle, enabled = !r.busy) { Text("Retry bundle update") }
+    }
+    if (r.error.isNotEmpty()) ErrorCard(r.error)
+
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Publish ${f.tag}?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("This creates a public release on ${f.owner}/${f.repo} and uploads ${f.assetName}.")
+                    if (r.updateBundle) {
+                        Text(
+                            "It also commits ${r.bundlePath} on ${f.branch} so the bundle points to version ${f.version}.",
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    vm.publishRelease()
+                }) { Text("Publish") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun AutoField(label: String, raw: String, auto: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = raw,
+        onValueChange = onChange,
+        label = { Text(label) },
+        placeholder = { Text(auto) },
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    )
+}

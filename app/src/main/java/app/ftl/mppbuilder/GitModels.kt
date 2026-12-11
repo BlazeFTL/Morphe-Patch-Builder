@@ -9,7 +9,8 @@ data class RepoEntry(
     val path: String,
     val url: String = "",
     val task: String = DEFAULT_TASK,
-    val version: String = ""
+    val version: String = "",
+    val localOnly: Boolean = false
 )
 
 data class GitChange(val code: String, val path: String)
@@ -30,6 +31,7 @@ data class GitInfo(
     val remoteBranches: List<String> = emptyList()
 ) {
     val dirty: Boolean get() = changeTotal > 0
+    val remoteName: String get() = RemoteUrl.label(remote)
     val branches: List<String> get() = (local + remoteBranches).distinct().sorted()
 }
 
@@ -142,5 +144,81 @@ object TreeWatch {
         x = x xor (x ushr 32)
         x *= -4658895280553007687L
         return x xor (x ushr 29)
+    }
+}
+
+object RemoteUrl {
+    class Ref(val host: String, val owner: String, val repo: String)
+
+    private val pattern = Regex("^[A-Za-z+.-]+://(?:[^/@]*@)?([^/:]+)(?::\\d+)?/([^/]+)/([^/]+?)(?:\\.git)?/?$")
+
+    fun parse(url: String): Ref? {
+        val m = pattern.find(url.trim()) ?: return null
+        return Ref(m.groupValues[1], m.groupValues[2], m.groupValues[3])
+    }
+
+    fun label(url: String): String {
+        val h = parse(url)?.host ?: return "remote"
+        return when {
+            h.equals("codeberg.org", true) -> "Codeberg"
+            h.equals("github.com", true) -> "GitHub"
+            else -> h
+        }
+    }
+}
+
+object Versions {
+    private val core = Regex("(\\d+)\\.(\\d+)\\.(\\d+)")
+    private val file = Regex("(\\d+\\.\\d+\\.\\d+[0-9A-Za-z.+-]*?)\\.mpp$", RegexOption.IGNORE_CASE)
+
+    fun parse(v: String): List<Int>? =
+        core.find(v)?.groupValues?.drop(1)?.map { it.toIntOrNull() ?: 0 }
+
+    fun gt(a: String, b: String): Boolean {
+        val x = parse(a) ?: return false
+        val y = parse(b) ?: return true
+        for (i in 0..2) if (x[i] != y[i]) return x[i] > y[i]
+        return false
+    }
+
+    fun next(v: String): String? {
+        val x = parse(v) ?: return null
+        return "${x[0]}.${x[1]}.${x[2] + 1}"
+    }
+
+    fun fromFileName(name: String): String? = file.find(name)?.groupValues?.get(1)
+
+    fun assetName(latestAsset: String, latestVersion: String, version: String, repo: String): String =
+        if (latestAsset.isNotEmpty() && latestVersion.isNotEmpty() && latestAsset.contains(latestVersion)) {
+            latestAsset.replace(latestVersion, version)
+        } else {
+            "$repo-$version.mpp"
+        }
+}
+
+object BundleJson {
+    fun render(createdAt: String, description: String, downloadUrl: String, signatureUrl: String, version: String): String =
+        "{\n" +
+            "  \"created_at\": ${q(createdAt)},\n" +
+            "  \"description\": ${q(description)},\n" +
+            "  \"download_url\": ${q(downloadUrl)},\n" +
+            "  \"signature_download_url\": ${q(signatureUrl)},\n" +
+            "  \"version\": ${q(version)}\n" +
+            "}\n"
+
+    private fun q(s: String): String {
+        val b = StringBuilder("\"")
+        for (c in s) {
+            when {
+                c == '"' -> b.append("\\\"")
+                c == '\\' -> b.append("\\\\")
+                c == '\n' -> b.append("\\n")
+                c == '\r' -> b.append("\\r")
+                c == '\t' -> b.append("\\t")
+                c < ' ' -> b.append(String.format("\\u%04x", c.code))
+                else -> b.append(c)
+            }
+        }
+        return b.append('"').toString()
     }
 }

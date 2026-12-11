@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
@@ -41,7 +42,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.ftl.mppbuilder.MainViewModel
 
-private val TITLES = listOf("Repository", "Build", "Setup")
+private val TITLES = listOf("Repository", "Build", "Release", "Setup")
 
 @Composable
 fun MainScreen(vm: MainViewModel) {
@@ -88,8 +89,14 @@ fun MainScreen(vm: MainViewModel) {
                 NavigationBarItem(
                     selected = tab == 2,
                     onClick = { tab = 2 },
-                    icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                    icon = { Icon(Icons.Filled.Share, contentDescription = null) },
                     label = { Text(TITLES[2]) }
+                )
+                NavigationBarItem(
+                    selected = tab == 3,
+                    onClick = { tab = 3 },
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                    label = { Text(TITLES[3]) }
                 )
             }
         },
@@ -105,7 +112,8 @@ fun MainScreen(vm: MainViewModel) {
             ) {
                 when (tab) {
                     0 -> RepoTab(s, vm)
-                    1 -> BuildTab(s, vm) { tab = 0 }
+                    1 -> BuildTab(s, vm, { tab = 0 }) { tab = 2 }
+                    2 -> ReleaseTab(s, vm, { tab = 0 }) { tab = 3 }
                     else -> SetupTab(s, vm)
                 }
                 Spacer(Modifier.height(24.dp))

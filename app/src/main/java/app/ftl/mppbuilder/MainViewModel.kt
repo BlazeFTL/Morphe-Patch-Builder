@@ -1,7 +1,9 @@
 package app.ftl.mppbuilder
 
 import android.app.Application
+import android.net.Uri
 import android.os.Environment
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
 
@@ -25,6 +28,30 @@ enum class JobKind(val logName: String, val statusName: String) {
     BUILD("build.log", "status.txt"),
     SETUP("setup.log", "setup-status.txt")
 }
+
+data class ReleaseUi(
+    val loading: Boolean = false,
+    val loadedFor: String = "",
+    val loadError: String = "",
+    val latestTag: String = "",
+    val latestAsset: String = "",
+    val version: String = "",
+    val notes: String = "",
+    val tag: String = "",
+    val assetName: String = "",
+    val branch: String = "",
+    val bundlePath: String = "patches-bundle.json",
+    val updateBundle: Boolean = true,
+    val prerelease: Boolean = false,
+    val fileUri: String = "",
+    val fileName: String = "",
+    val busy: Boolean = false,
+    val step: String = "",
+    val error: String = "",
+    val doneUrl: String = "",
+    val doneMsg: String = "",
+    val bundleError: String = ""
+)
 
 data class UiState(
     val repos: List<RepoEntry> = emptyList(),
@@ -54,7 +81,9 @@ data class UiState(
     val gitRunning: Boolean = false,
     val gitLabel: String = "",
     val gitLog: String = "",
-    val gitError: String = ""
+    val gitError: String = "",
+    val lastMpp: String = "",
+    val rel: ReleaseUi = ReleaseUi()
 ) {
     val active: RepoEntry? get() = repos.firstOrNull { it.path == activePath }
     val task: String get() = active?.task ?: DEFAULT_TASK
@@ -111,7 +140,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             token = prefs.token,
             cbUser = prefs.cbUser,
             cbEmail = prefs.cbEmail,
-            cbToken = prefs.cbToken
+            cbToken = prefs.cbToken,
+            lastMpp = prefs.lastMpp
         )
     }
 
@@ -146,7 +176,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val g = s.git
                     if (g == null) {
                         if (!probeFailed) runGit("state", a.path)
-                    } else if (g.isRepo) {
+                    } else if (g.isRepo && !a.localOnly) {
                         val fp = TreeWatch.fingerprint(File(a.path))
                         if (baseline == 0L) {
                             baseline = fp
@@ -218,7 +248,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         baseline = 0L
         probeFailed = false
         _state.update {
-            it.copy(activePath = path, git = null, gitError = "", gitLog = "", tasks = emptyList())
+            it.copy(activePath = path, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi())
         }
         scan(path, keepTask = true)
         gitRefresh()
@@ -240,7 +270,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         baseline = 0L
         probeFailed = false
         _state.update {
-            it.copy(repos = repos, activePath = path, git = null, gitError = "", gitLog = "", tasks = emptyList())
+            it.copy(repos = repos, activePath = path, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi())
         }
         scan(path, keepTask = existing)
     }
@@ -253,7 +283,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.active = next
         baseline = 0L
         _state.update {
-            it.copy(repos = repos, activePath = next, git = null, gitError = "", gitLog = "", tasks = emptyList())
+            it.copy(repos = repos, activePath = next, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi())
         }
         if (next.isNotEmpty()) {
             scan(next, keepTask = true)
@@ -465,6 +495,112 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (ok && !quiet) _events.tryEmit(msg)
     }
 
+    fun setLocalOnly(v: Boolean) = updateActive { it.copy(localOnly = v) }
+
+    fun editRelease(f: (ReleaseUi) -> ReleaseUi) {
+        _state.update { it.copy(rel = f(it.rel)) }
+    }
+
+    fun pickMpp(uri: Uri) {
+        val ctx = getApplication<Application>()
+        val name = runCatching {
+            ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file.mpp"
+        editRelease { it.copy(fileUri = uri.toString(), fileName = name, error = "", doneUrl = "", doneMsg = "") }
+    }
+
+    fun loadReleases(force: Boolean = false) {
+        val s = _state.value
+        val f = Releaser.form(s)
+        val key = "${f.owner}/${f.repo}"
+        if (!f.remoteOk || s.cbToken.isBlank() || s.rel.loading) return
+        if (!force && s.rel.loadedFor == key) return
+        editRelease { it.copy(loading = true, loadError = "") }
+        viewModelScope.launch {
+            Codeberg.releases(s.cbToken.trim(), f.owner, f.repo)
+                .onSuccess { list ->
+                    val l = list.firstOrNull { !it.draft }
+                    editRelease {
+                        it.copy(
+                            loading = false,
+                            loadedFor = key,
+                            latestTag = l?.tag.orEmpty(),
+                            latestAsset = l?.assetNames?.firstOrNull { n -> n.endsWith(".mpp", true) }
+                                ?: l?.assetNames?.firstOrNull().orEmpty()
+                        )
+                    }
+                }
+                .onFailure { e ->
+                    editRelease { it.copy(loading = false, loadedFor = key, loadError = e.message.orEmpty()) }
+                }
+        }
+    }
+
+    private var lastPlan: ReleasePlan? = null
+    private var lastDownload: String = ""
+
+    private fun readMpp(s: UiState): ByteArray? = runCatching {
+        val ctx = getApplication<Application>()
+        val bytes = if (s.rel.fileUri.isNotEmpty()) {
+            ctx.contentResolver.openInputStream(Uri.parse(s.rel.fileUri))?.use { it.readBytes() }
+        } else {
+            File(s.lastMpp).takeIf { it.isFile }?.readBytes()
+        }
+        bytes?.takeIf { it.isNotEmpty() && it.size < 120_000_000 }
+    }.getOrNull()
+
+    fun publishRelease() {
+        val s = _state.value
+        val f = Releaser.form(s)
+        if (s.rel.busy || s.busy) return
+        if (!f.remoteOk) return editRelease { it.copy(error = "This folder is not linked to a Codeberg repository.") }
+        if (s.cbToken.isBlank()) return editRelease { it.copy(error = "Connect Codeberg in Setup first.") }
+        viewModelScope.launch {
+            editRelease {
+                it.copy(busy = true, step = "Reading file", error = "", doneUrl = "", doneMsg = "", bundleError = "")
+            }
+            val bytes = withContext(Dispatchers.IO) { readMpp(s) }
+            if (bytes == null) {
+                editRelease { it.copy(busy = false, error = "Cannot read the .mpp file. Build one or choose a file.") }
+                return@launch
+            }
+            val plan = ReleasePlan(
+                owner = f.owner, repo = f.repo, branch = f.branch, tag = f.tag, version = f.version,
+                notes = f.notes, prerelease = s.rel.prerelease, assetName = f.assetName, bytes = bytes,
+                updateBundle = s.rel.updateBundle, bundlePath = s.rel.bundlePath.trim().ifEmpty { "patches-bundle.json" }
+            )
+            Releaser.publish(s.cbToken.trim(), plan) { st -> editRelease { it.copy(step = st) } }
+                .onSuccess { d ->
+                    lastPlan = plan
+                    lastDownload = d.downloadUrl
+                    editRelease {
+                        it.copy(
+                            busy = false,
+                            doneUrl = d.releaseUrl,
+                            doneMsg = "Published ${plan.tag}",
+                            bundleError = d.bundleError,
+                            version = "", tag = "", assetName = "", notes = ""
+                        )
+                    }
+                    loadReleases(force = true)
+                }
+                .onFailure { e -> editRelease { it.copy(busy = false, error = e.message.orEmpty()) } }
+        }
+    }
+
+    fun retryBundle() {
+        val s = _state.value
+        val p = lastPlan ?: return
+        if (s.rel.busy) return
+        viewModelScope.launch {
+            editRelease { it.copy(busy = true, step = "Updating ${p.bundlePath}", bundleError = "") }
+            val err = Releaser.updateBundle(s.cbToken.trim(), p, lastDownload)
+            editRelease { it.copy(busy = false, bundleError = err.orEmpty()) }
+        }
+    }
+
     fun startSetup() {
         val ctx = getApplication<Application>()
         val dir = File(LOG_DIR)
@@ -539,7 +675,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         err = "Termux did not start the job. Finish the one-time Termux setup (allow-external-apps, storage) and try again."
                     }
                 }
-                _state.update { it.copy(phase = phase, log = log, result = result, error = err, elapsed = elapsed) }
+                val mpp = if (phase == Phase.SUCCESS && kind == JobKind.BUILD && result.isNotEmpty()) result else null
+                if (mpp != null) prefs.lastMpp = mpp
+                _state.update {
+                    it.copy(
+                        phase = phase, log = log, result = result, error = err, elapsed = elapsed,
+                        lastMpp = mpp ?: it.lastMpp
+                    )
+                }
                 if (phase == Phase.SUCCESS || phase == Phase.FAILED) break
                 delay(700)
             }

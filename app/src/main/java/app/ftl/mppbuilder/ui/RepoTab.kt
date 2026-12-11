@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -49,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -102,7 +105,7 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
     if (repo == null) {
         SectionCard("Add a repository") {
             Text(
-                "Clone from Codeberg, paste a repository URL, or open a folder you already have.",
+                "Download a repository from Codeberg, paste a link to one, or use a folder you already have on this phone.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -110,16 +113,16 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                 onClick = { dlg = Dlg.Picker },
                 enabled = idle,
                 modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) { Text("Clone from Codeberg") }
+            ) { Text("Download from Codeberg") }
             FilledTonalButton(
                 onClick = { dlg = Dlg.CloneUrl },
                 enabled = idle,
                 modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) { Text("Clone from URL") }
+            ) { Text("Download from a link") }
             OutlinedButton(
                 onClick = { folderPicker.launch(null) },
                 modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) { Text("Open local folder") }
+            ) { Text("Use a folder on this phone") }
             if (!s.ready) {
                 Text(
                     "Finish Engine setup in the Setup tab to enable cloning.",
@@ -171,9 +174,9 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                         )
                     }
                     RepoMenu(
-                        enabled = idle && g != null && g.isRepo,
+                        enabled = idle && g != null && g.isRepo && !repo.localOnly,
+                        remote = g?.remoteName ?: "remote",
                         onFetch = vm::gitFetch,
-                        onReset = { dlg = Dlg.Discard },
                         onRemove = { dlg = Dlg.Remove }
                     )
                 }
@@ -191,7 +194,7 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                     }
                     !g.isRepo -> {
                         Text(
-                            "Plain folder. Connect it to a remote to sync and push.",
+                            "This folder is not linked to a Codeberg or GitHub repository yet. Link it to upload changes or make releases.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -199,13 +202,28 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                             onClick = { dlg = Dlg.Link },
                             enabled = idle,
                             modifier = Modifier.fillMaxWidth().height(52.dp)
-                        ) { Text("Connect to remote") }
+                        ) { Text("Link to a repository") }
                     }
-                    else -> GitBlock(g, vm, idle) {
-                        if (g.dirty) {
-                            dlg = Dlg.Push
+                    else -> {
+                        LocalOnlyRow(repo.localOnly, idle) { vm.setLocalOnly(it) }
+                        if (repo.localOnly) {
+                            Text(
+                                "Not synced with ${g.remoteName}. Builds and releases use the files in this folder as they are.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         } else {
-                            vm.gitPush("")
+                            GitBlock(
+                                g, vm, idle,
+                                onUpload = {
+                                    if (g.dirty) {
+                                        dlg = Dlg.Push
+                                    } else {
+                                        vm.gitPush("")
+                                    }
+                                },
+                                onReplace = { dlg = Dlg.Discard }
+                            )
                         }
                     }
                 }
@@ -225,8 +243,8 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
     when (dlg) {
         Dlg.Picker -> CodebergSheet(s, vm) { dlg = null }
         Dlg.CloneUrl -> UrlDialog(
-            title = "Clone from URL",
-            confirm = "Clone",
+            title = "Download from a link",
+            confirm = "Download",
             initial = "",
             onDismiss = { dlg = null }
         ) { url, branch ->
@@ -234,22 +252,24 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
             vm.cloneRepo(url, "", branch)
         }
         Dlg.Link -> UrlDialog(
-            title = "Connect to remote",
-            confirm = "Connect",
+            title = "Link to a repository",
+            confirm = "Link",
             initial = if (s.cbUser.isNotEmpty() && repo != null) "https://$CB_HOST/${s.cbUser}/${repo.name}" else "",
             onDismiss = { dlg = null }
         ) { url, branch ->
             dlg = null
             vm.linkActive(url, branch)
         }
-        Dlg.Push -> PushDialog(g?.changeTotal ?: 0, { dlg = null }) { msg ->
-            dlg = null
-            vm.gitPush(msg)
+        Dlg.Push -> if (g != null) {
+            UploadDialog(g, { dlg = null }) { msg ->
+                dlg = null
+                vm.gitPush(msg)
+            }
         }
         Dlg.Discard -> ConfirmDialog(
-            title = "Reset to remote?",
-            body = "Local edits, new files and unpushed commits on this branch are deleted. This cannot be undone.",
-            confirm = "Reset",
+            title = "Replace my files with ${g?.remoteName ?: "remote"}'s?",
+            body = "This folder becomes identical to branch ${g?.branch.orEmpty()} on ${g?.remoteName ?: "the remote"}. Your edits, new files and not-yet-uploaded commits are deleted. This cannot be undone.",
+            confirm = "Replace",
             onDismiss = { dlg = null }
         ) {
             dlg = null
@@ -269,17 +289,56 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
 }
 
 @Composable
-private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onPush: () -> Unit) {
+private fun LocalOnlyRow(checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Local only", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Don't sync. Just build and release from this folder.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}
+
+private fun plural(n: Int, one: String, many: String): String = if (n == 1) one else many
+
+private fun summary(g: GitInfo): String {
+    val r = g.remoteName
+    val parts = ArrayList<String>()
+    if (g.dirty) {
+        parts.add("${g.changeTotal} ${plural(g.changeTotal, "file", "files")} in this folder differ from $r's copy.")
+    }
+    if (g.behind > 0) parts.add("$r has ${g.behind} newer ${plural(g.behind, "commit", "commits")}.")
+    if (g.ahead > 0) parts.add("${g.ahead} of your ${plural(g.ahead, "commit is", "commits are")} not uploaded yet.")
+    if (g.upstream.isEmpty()) parts.add("This branch is not on $r yet.")
+    if (parts.isEmpty()) parts.add("This folder matches $r.")
+    return parts.joinToString(" ")
+}
+
+private fun changeLabel(code: String): String = when (code) {
+    "D" -> "Missing"
+    "M" -> "Changed"
+    "R" -> "Renamed"
+    else -> "New"
+}
+
+@Composable
+private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onUpload: () -> Unit, onReplace: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
+    val host = g.remoteName
+    val branchName = g.branch.ifEmpty { "detached ${g.head}" }
 
     Box {
         OutlinedButton(onClick = { menu = true }, enabled = idle && g.branches.isNotEmpty()) {
             Text(
-                g.branch.ifEmpty { "detached ${g.head}" },
+                "Branch: $branchName",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 220.dp)
+                modifier = Modifier.widthIn(max = 240.dp)
             )
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
         }
@@ -291,7 +350,7 @@ private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onPush: () ->
                     leadingIcon = {
                         if (current) Icon(Icons.Filled.Check, contentDescription = null) else Spacer(Modifier.size(24.dp))
                     },
-                    trailingIcon = if (b in g.local) null else ({ Text("remote", style = MaterialTheme.typography.labelSmall) }),
+                    trailingIcon = if (b in g.local) null else ({ Text("not downloaded", style = MaterialTheme.typography.labelSmall) }),
                     onClick = {
                         menu = false
                         if (!current) vm.gitCheckout(b)
@@ -301,19 +360,11 @@ private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onPush: () ->
         }
     }
 
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (g.upstream.isEmpty()) Pill("Not published", cs.surfaceContainerHighest, cs.onSurfaceVariant)
-        if (g.behind > 0) Pill("${g.behind} behind", cs.secondaryContainer, cs.onSecondaryContainer)
-        if (g.ahead > 0) Pill("${g.ahead} ahead", cs.primaryContainer, cs.onPrimaryContainer)
-        if (g.dirty) Pill("${g.changeTotal} changed", cs.tertiaryContainer, cs.onTertiaryContainer)
-        if (g.upstream.isNotEmpty() && g.behind == 0 && g.ahead == 0 && !g.dirty) {
-            Pill("Up to date", cs.surfaceContainerHighest, cs.onSurfaceVariant)
-        }
-    }
+    Text(summary(g), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
 
     if (g.last.isNotEmpty()) {
         Text(
-            g.last,
+            "Last commit: ${g.last}",
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
             maxLines = 1,
@@ -329,34 +380,81 @@ private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onPush: () ->
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Text("Files that differ from $host's copy", style = MaterialTheme.typography.labelLarge)
             g.changes.take(8).forEach { ChangeRow(it) }
             if (g.changeTotal > 8) {
-                Text(
-                    "+${g.changeTotal - 8} more",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant
-                )
+                Text("+${g.changeTotal - 8} more", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
+            val codes = g.changes.map { it.code }.toSet()
+            if ("D" in codes) Legend("Missing", "on $host but not in your folder")
+            if ("M" in codes) Legend("Changed", "different from $host's version")
+            if ("?" in codes || "A" in codes) Legend("New", "only in your folder")
         }
     }
 
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FilledTonalButton(
-            onClick = vm::gitSync,
-            enabled = idle,
-            modifier = Modifier.weight(1f).height(52.dp)
-        ) {
-            Icon(Icons.Filled.Refresh, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Sync")
+    ActionBlock(
+        title = "Get latest from $host",
+        caption = "Downloads newer commits from $host. Stops without changing anything if you have edited files here.",
+        enabled = idle,
+        kind = 0,
+        onClick = vm::gitSync
+    )
+    ActionBlock(
+        title = "Upload my changes to $host",
+        caption = if (g.dirty) {
+            "Saves ${g.changeTotal} ${plural(g.changeTotal, "file", "files")} as a new commit on ${g.branch} and uploads it to $host."
+        } else {
+            "Uploads ${g.ahead} saved ${plural(g.ahead, "commit", "commits")} to $host."
+        },
+        enabled = idle && (g.dirty || g.ahead > 0),
+        kind = 1,
+        onClick = onUpload
+    )
+    if (g.dirty || g.ahead > 0 || g.behind > 0) {
+        ActionBlock(
+            title = "Replace my files with $host's",
+            caption = "Makes this folder identical to ${g.branch} on $host. Your edits here are lost.",
+            enabled = idle && g.upstream.isNotEmpty(),
+            kind = 2,
+            onClick = onReplace
+        )
+    }
+}
+
+@Composable
+private fun Legend(word: String, meaning: String) {
+    Text(
+        "$word: $meaning",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun ActionBlock(title: String, caption: String, enabled: Boolean, kind: Int, onClick: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        when (kind) {
+            1 -> Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Text(title)
+            }
+            0 -> FilledTonalButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Icon(Icons.Filled.Refresh, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(title)
+            }
+            else -> OutlinedButton(
+                onClick = onClick,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+            ) { Text(title) }
         }
-        Button(
-            onClick = onPush,
-            enabled = idle && (g.dirty || g.ahead > 0),
-            modifier = Modifier.weight(1f).height(52.dp)
-        ) {
-            Text(if (g.dirty) "Commit & push" else "Push")
-        }
+        Text(
+            caption,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
     }
 }
 
@@ -371,10 +469,10 @@ private fun ChangeRow(c: GitChange) {
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(
-            Modifier.size(24.dp).background(bg, RoundedCornerShape(8.dp)),
+            Modifier.width(72.dp).background(bg, RoundedCornerShape(8.dp)).padding(vertical = 3.dp),
             contentAlignment = Alignment.Center
         ) {
-            Text(c.code, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(changeLabel(c.code), color = fg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
         Text(
             c.path,
@@ -397,30 +495,25 @@ private fun AddMenu(onCodeberg: () -> Unit, onUrl: () -> Unit, onFolder: () -> U
             leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Clone from Codeberg") }, onClick = { open = false; onCodeberg() })
-            DropdownMenuItem(text = { Text("Clone from URL") }, onClick = { open = false; onUrl() })
-            DropdownMenuItem(text = { Text("Open local folder") }, onClick = { open = false; onFolder() })
+            DropdownMenuItem(text = { Text("Download from Codeberg") }, onClick = { open = false; onCodeberg() })
+            DropdownMenuItem(text = { Text("Download from a link") }, onClick = { open = false; onUrl() })
+            DropdownMenuItem(text = { Text("Use a folder on this phone") }, onClick = { open = false; onFolder() })
         }
     }
 }
 
 @Composable
-private fun RepoMenu(enabled: Boolean, onFetch: () -> Unit, onReset: () -> Unit, onRemove: () -> Unit) {
+private fun RepoMenu(enabled: Boolean, remote: String, onFetch: () -> Unit, onRemove: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
-                text = { Text("Fetch") },
+                text = { Text("Check $remote for new commits") },
                 enabled = enabled,
                 onClick = { open = false; onFetch() }
             )
-            DropdownMenuItem(
-                text = { Text("Reset to remote") },
-                enabled = enabled,
-                onClick = { open = false; onReset() }
-            )
-            DropdownMenuItem(text = { Text("Remove from list") }, onClick = { open = false; onRemove() })
+            DropdownMenuItem(text = { Text("Remove from this list") }, onClick = { open = false; onRemove() })
         }
     }
 }
@@ -454,14 +547,40 @@ private fun UrlDialog(
 }
 
 @Composable
-private fun PushDialog(count: Int, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+private fun UploadDialog(g: GitInfo, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
     var msg by remember { mutableStateOf("") }
+    val cs = MaterialTheme.colorScheme
+    val deletes = g.changes.filter { it.code == "D" }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Commit & push") },
+        title = { Text("Upload my changes?") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("$count changed file(s) will be committed and pushed.", style = MaterialTheme.typography.bodyMedium)
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "${g.changeTotal} ${plural(g.changeTotal, "file", "files")} will be saved as a new commit on ${g.branch} and uploaded to ${g.remoteName}.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                if (deletes.isNotEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().background(cs.errorContainer, RoundedCornerShape(14.dp)).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            "${deletes.size} ${plural(deletes.size, "file", "files")} will be DELETED from ${g.remoteName}",
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onErrorContainer
+                        )
+                        Text(
+                            "They exist on ${g.remoteName} but are missing in your folder. If your folder is just an older copy, cancel and use \"Replace my files with ${g.remoteName}'s\" instead.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onErrorContainer
+                        )
+                        deletes.take(5).forEach {
+                            Text(it.path, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = cs.onErrorContainer)
+                        }
+                        if (deletes.size > 5) Text("+${deletes.size - 5} more", color = cs.onErrorContainer, fontSize = 11.sp)
+                    }
+                }
                 OutlinedTextField(
                     value = msg,
                     onValueChange = { msg = it },
@@ -472,7 +591,14 @@ private fun PushDialog(count: Int, onDismiss: () -> Unit, onConfirm: (String) ->
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(msg) }) { Text("Push") } },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(msg) }) {
+                Text(
+                    if (deletes.isEmpty()) "Upload" else "Upload and delete ${deletes.size}",
+                    color = if (deletes.isEmpty()) Color.Unspecified else cs.error
+                )
+            }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

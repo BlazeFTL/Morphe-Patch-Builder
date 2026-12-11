@@ -61,6 +61,10 @@ class Prefs(context: Context) {
         get() = sp.getString("cbToken", "") ?: ""
         set(v) = str("cbToken", v)
 
+    var lastMpp: String
+        get() = sp.getString("lastMpp", "") ?: ""
+        set(v) = str("lastMpp", v)
+
     var repos: List<RepoEntry>
         get() = runCatching {
             val a = JSONArray(sp.getString("repos", "[]") ?: "[]")
@@ -71,7 +75,8 @@ class Prefs(context: Context) {
                     path = o.optString("path"),
                     url = o.optString("url"),
                     task = o.optString("task").ifEmpty { DEFAULT_TASK },
-                    version = o.optString("version")
+                    version = o.optString("version"),
+                    localOnly = o.optBoolean("localOnly")
                 )
             }.filter { it.path.isNotEmpty() }
         }.getOrDefault(emptyList())
@@ -85,6 +90,7 @@ class Prefs(context: Context) {
                         .put("url", it.url)
                         .put("task", it.task)
                         .put("version", it.version)
+                        .put("localOnly", it.localOnly)
                 )
             }
             str("repos", a.toString())

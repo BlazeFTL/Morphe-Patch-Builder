@@ -41,7 +41,7 @@ import app.ftl.mppbuilder.Phase
 import app.ftl.mppbuilder.UiState
 
 @Composable
-internal fun BuildTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit) {
+internal fun BuildTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goRelease: () -> Unit) {
     val ctx = LocalContext.current
     val outPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let { PathUtil.treeToPath(it) }?.let(vm::setOut)
@@ -124,7 +124,10 @@ internal fun BuildTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit) {
                         color = MaterialTheme.colorScheme.onTertiaryContainer
                     )
                 }
-                TextButton(onClick = { copyText(ctx, s.result) }) { Text("Copy path") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { copyText(ctx, s.result) }) { Text("Copy path") }
+                    FilledTonalButton(onClick = goRelease) { Text("Release this build") }
+                }
             }
         }
     }
