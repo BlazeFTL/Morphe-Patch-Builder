@@ -82,7 +82,7 @@ import app.ftl.mppbuilder.Phase
 import app.ftl.mppbuilder.TermuxBridge
 
 private const val TERMUX_ONCE =
-    "termux-setup-storage; mkdir -p ~/.termux; grep -q allow-external-apps ~/.termux/termux.properties 2>/dev/null || echo 'allow-external-apps=true' >> ~/.termux/termux.properties; termux-reload-settings"
+    "mkdir -p ~/.termux; sed -i '/allow-external-apps/d' ~/.termux/termux.properties 2>/dev/null; echo 'allow-external-apps=true' >> ~/.termux/termux.properties; termux-reload-settings; ls /sdcard >/dev/null 2>&1 || termux-setup-storage"
 
 @Composable
 fun MainScreen(vm: MainViewModel) {
@@ -310,6 +310,7 @@ fun MainScreen(vm: MainViewModel) {
                             .verticalScroll(logScroll)
                             .padding(12.dp)
                     )
+                    TextButton(onClick = { copy(ctx, s.log) }) { Text("Copy log") }
                 }
             }
             Spacer(Modifier.height(24.dp))

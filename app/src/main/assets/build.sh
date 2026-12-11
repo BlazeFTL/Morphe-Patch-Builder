@@ -54,6 +54,24 @@ sed -i '/^# >>> mpp-builder/,/^# <<< mpp-builder/d' "$GP"
 chmod 600 "$GP"
 
 cd "$WORK" || fail "cannot enter $WORK"
+echo "== Preflight"
+PV="$(grep -oE 'app\.morphe\.patches"\) *version *"[0-9A-Za-z.-]+' "$WORK/settings.gradle.kts" 2>/dev/null | grep -oE '[0-9][0-9A-Za-z.-]*$' | head -n1)"
+if [ -n "$PV" ] && command -v curl >/dev/null 2>&1; then
+  if [ -z "$GUSER" ] || [ -z "$GKEY" ]; then
+    fail "GitHub username and token (read:packages) are required. Fill the GitHub Packages card."
+  fi
+  echo "token scopes: $(curl -sI -m 20 -H "Authorization: Bearer $GKEY" https://api.github.com/user | grep -i '^x-oauth-scopes' | tr -d '\r')"
+  PRC="$(curl -s -m 30 -o /dev/null -w '%{http_code}' -u "$GUSER:$GKEY" "https://maven.pkg.github.com/MorpheApp/registry/app/morphe/patches/app.morphe.patches.gradle.plugin/$PV/app.morphe.patches.gradle.plugin-$PV.pom")"
+  echo "Morphe plugin $PV on GitHub Packages: HTTP $PRC"
+  case "$PRC" in
+    200) ;;
+    000) fail "Cannot reach maven.pkg.github.com (network or ISP block). Try a VPN or DPI bypass." ;;
+    401) fail "GitHub rejected the token (HTTP 401). Use a classic token with read:packages (fine-grained tokens do not work for packages) and the username that owns it." ;;
+    403) fail "Token cannot read packages (HTTP 403). Add the read:packages scope." ;;
+    *) echo "Unexpected status $PRC, continuing" ;;
+  esac
+fi
+
 MARK="$WORK/.mpp-mark"
 touch "$MARK"
 sleep 1
@@ -62,7 +80,10 @@ EXTRA=""
 echo "== ./gradlew $TASK $EXTRA"
 ./gradlew $TASK $EXTRA --console=plain
 RC=$?
-[ $RC -eq 0 ] || fail "Gradle failed (exit $RC). See log above."
+if [ $RC -ne 0 ]; then
+  WHY="$(grep -m1 -A4 'What went wrong' "$LOG" | tail -n +2 | tr '\n' ' ' | cut -c1-280)"
+  fail "Gradle failed (exit $RC). $WHY"
+fi
 
 MPP="$(find "$WORK" -path '*/build/libs/*.mpp' -newer "$MARK" 2>/dev/null | xargs -r ls -t 2>/dev/null | head -n1)"
 if [ -z "$MPP" ]; then
