@@ -1,34 +1,92 @@
 package app.ftl.mppbuilder
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 
 const val LOG_DIR = "/storage/emulated/0/MppBuilder/logs"
 const val DEFAULT_OUT = "/storage/emulated/0/Download/MppBuilder"
+const val DEFAULT_REPOS = "/storage/emulated/0/MppBuilder/repos"
+const val CB_HOST = "codeberg.org"
+const val GIT_LOG = "git.log"
+const val GIT_STATUS = "git-status.txt"
+const val GIT_OUT = "git-out.txt"
 
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("mppb", Context.MODE_PRIVATE)
 
+    private fun str(key: String, set: String) = sp.edit().putString(key, set).apply()
+
     var src: String
         get() = sp.getString("src", "") ?: ""
-        set(v) = sp.edit().putString("src", v).apply()
+        set(v) = str("src", v)
 
     var out: String
         get() = sp.getString("out", "") ?: ""
-        set(v) = sp.edit().putString("out", v).apply()
+        set(v) = str("out", v)
 
     var task: String
         get() = sp.getString("task", "") ?: ""
-        set(v) = sp.edit().putString("task", v).apply()
+        set(v) = str("task", v)
 
     var version: String
         get() = sp.getString("version", "") ?: ""
-        set(v) = sp.edit().putString("version", v).apply()
+        set(v) = str("version", v)
 
     var user: String
         get() = sp.getString("user", "") ?: ""
-        set(v) = sp.edit().putString("user", v).apply()
+        set(v) = str("user", v)
 
     var token: String
         get() = sp.getString("token", "") ?: ""
-        set(v) = sp.edit().putString("token", v).apply()
+        set(v) = str("token", v)
+
+    var active: String
+        get() = sp.getString("active", "") ?: ""
+        set(v) = str("active", v)
+
+    var reposDir: String
+        get() = sp.getString("reposDir", "") ?: ""
+        set(v) = str("reposDir", v)
+
+    var cbUser: String
+        get() = sp.getString("cbUser", "") ?: ""
+        set(v) = str("cbUser", v)
+
+    var cbEmail: String
+        get() = sp.getString("cbEmail", "") ?: ""
+        set(v) = str("cbEmail", v)
+
+    var cbToken: String
+        get() = sp.getString("cbToken", "") ?: ""
+        set(v) = str("cbToken", v)
+
+    var repos: List<RepoEntry>
+        get() = runCatching {
+            val a = JSONArray(sp.getString("repos", "[]") ?: "[]")
+            List(a.length()) { i ->
+                val o = a.getJSONObject(i)
+                RepoEntry(
+                    name = o.optString("name"),
+                    path = o.optString("path"),
+                    url = o.optString("url"),
+                    task = o.optString("task").ifEmpty { DEFAULT_TASK },
+                    version = o.optString("version")
+                )
+            }.filter { it.path.isNotEmpty() }
+        }.getOrDefault(emptyList())
+        set(v) {
+            val a = JSONArray()
+            v.forEach {
+                a.put(
+                    JSONObject()
+                        .put("name", it.name)
+                        .put("path", it.path)
+                        .put("url", it.url)
+                        .put("task", it.task)
+                        .put("version", it.version)
+                )
+            }
+            str("repos", a.toString())
+        }
 }

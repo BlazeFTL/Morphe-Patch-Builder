@@ -7,8 +7,11 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -24,12 +27,19 @@ enum class JobKind(val logName: String, val statusName: String) {
 }
 
 data class UiState(
-    val src: String = "",
+    val repos: List<RepoEntry> = emptyList(),
+    val activePath: String = "",
     val out: String = DEFAULT_OUT,
-    val task: String = ":patches:buildAndroid",
-    val version: String = "",
+    val reposDir: String = DEFAULT_REPOS,
     val user: String = "",
     val token: String = "",
+    val cbUser: String = "",
+    val cbEmail: String = "",
+    val cbToken: String = "",
+    val cbBusy: Boolean = false,
+    val cbError: String = "",
+    val cbRepos: List<CbRepo> = emptyList(),
+    val cbLoaded: Boolean = false,
     val tasks: List<String> = emptyList(),
     val termuxInstalled: Boolean = false,
     val termuxPermission: Boolean = false,
@@ -39,35 +49,75 @@ data class UiState(
     val log: String = "",
     val result: String = "",
     val error: String = "",
-    val elapsed: Long = 0
-)
+    val elapsed: Long = 0,
+    val git: GitInfo? = null,
+    val gitRunning: Boolean = false,
+    val gitLabel: String = "",
+    val gitLog: String = "",
+    val gitError: String = ""
+) {
+    val active: RepoEntry? get() = repos.firstOrNull { it.path == activePath }
+    val task: String get() = active?.task ?: DEFAULT_TASK
+    val version: String get() = active?.version.orEmpty()
+    val buildBusy: Boolean get() = phase == Phase.QUEUED || phase == Phase.RUNNING
+    val busy: Boolean get() = buildBusy || gitRunning
+    val ready: Boolean get() = termuxInstalled && termuxPermission && allFiles
+}
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = Prefs(app)
-    private val _state = MutableStateFlow(
-        UiState(
-            src = prefs.src,
-            out = prefs.out.ifEmpty { DEFAULT_OUT },
-            task = prefs.task.ifEmpty { ":patches:buildAndroid" },
-            version = prefs.version,
-            user = prefs.user,
-            token = prefs.token
-        )
-    )
+    private val _state = MutableStateFlow(load())
     val state: StateFlow<UiState> = _state.asStateFlow()
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val events: SharedFlow<String> = _events.asSharedFlow()
     private var pollJob: Job? = null
+    private var gitPollJob: Job? = null
+    private var watchJob: Job? = null
+    private val gitLock = Any()
+
+    @Volatile
+    private var baseline = 0L
+
+    @Volatile
+    private var probeFailed = false
 
     init {
         refreshEnv()
-        if (prefs.src.isNotEmpty()) scan(prefs.src, keepTask = true)
+        _state.value.active?.let { scan(it.path, keepTask = true) }
         val status = File(LOG_DIR, JobKind.BUILD.statusName)
         if (status.isFile && runCatching { status.readText().trim() }.getOrDefault("") == "RUNNING") {
             poll(JobKind.BUILD)
         }
     }
 
+    private fun load(): UiState {
+        if (prefs.repos.isEmpty() && prefs.src.isNotEmpty()) {
+            val p = prefs.src
+            prefs.repos = listOf(
+                RepoEntry(File(p).name, p, "", prefs.task.ifEmpty { DEFAULT_TASK }, prefs.version)
+            )
+            prefs.active = p
+            prefs.src = ""
+        }
+        val repos = prefs.repos
+        val active = repos.firstOrNull { it.path == prefs.active }?.path
+            ?: repos.firstOrNull()?.path.orEmpty()
+        return UiState(
+            repos = repos,
+            activePath = active,
+            out = prefs.out.ifEmpty { DEFAULT_OUT },
+            reposDir = prefs.reposDir.ifEmpty { DEFAULT_REPOS },
+            user = prefs.user,
+            token = prefs.token,
+            cbUser = prefs.cbUser,
+            cbEmail = prefs.cbEmail,
+            cbToken = prefs.cbToken
+        )
+    }
+
     fun refreshEnv() {
         val c = getApplication<Application>()
+        probeFailed = false
         _state.update {
             it.copy(
                 termuxInstalled = TermuxBridge.installed(c),
@@ -77,10 +127,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setSrc(path: String) {
-        prefs.src = path
-        _state.update { it.copy(src = path) }
-        scan(path, keepTask = false)
+    fun setForeground(fg: Boolean) {
+        if (fg) {
+            startWatch()
+        } else {
+            watchJob?.cancel()
+            watchJob = null
+        }
+    }
+
+    private fun startWatch() {
+        watchJob?.cancel()
+        watchJob = viewModelScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                val s = _state.value
+                val a = s.active
+                if (a != null && s.ready && !s.busy) {
+                    val g = s.git
+                    if (g == null) {
+                        if (!probeFailed) runGit("state", a.path)
+                    } else if (g.isRepo) {
+                        val fp = TreeWatch.fingerprint(File(a.path))
+                        if (baseline == 0L) {
+                            baseline = fp
+                        } else if (fp != baseline) {
+                            baseline = fp
+                            runGit("state", a.path)
+                        }
+                    }
+                }
+                delay(3500)
+            }
+        }
     }
 
     fun setOut(v: String) {
@@ -88,14 +166,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(out = v) }
     }
 
-    fun setTask(v: String) {
-        prefs.task = v
-        _state.update { it.copy(task = v) }
-    }
-
-    fun setVersion(v: String) {
-        prefs.version = v
-        _state.update { it.copy(version = v) }
+    fun setReposDir(v: String) {
+        prefs.reposDir = v
+        _state.update { it.copy(reposDir = v) }
     }
 
     fun setUser(v: String) {
@@ -108,19 +181,288 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(token = v) }
     }
 
+    fun setTask(v: String) = updateActive { it.copy(task = v) }
+
+    fun setVersion(v: String) = updateActive { it.copy(version = v) }
+
+    private fun updateActive(f: (RepoEntry) -> RepoEntry) {
+        val s = _state.value
+        val a = s.active ?: return
+        val repos = s.repos.map { if (it.path == a.path) f(it) else it }
+        prefs.repos = repos
+        _state.update { it.copy(repos = repos) }
+    }
+
+    private fun updateRepoUrl(path: String, url: String) {
+        val repos = _state.value.repos.map { if (it.path == path) it.copy(url = url) else it }
+        prefs.repos = repos
+        _state.update { it.copy(repos = repos) }
+    }
+
     private fun scan(path: String, keepTask: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
             val tasks = ProjectScanner.tasks(File(path))
-            _state.update { s ->
-                val task = when {
-                    keepTask -> s.task
-                    tasks.isNotEmpty() && s.task !in tasks -> tasks.first()
-                    else -> s.task
-                }
-                prefs.task = task
-                s.copy(tasks = tasks, task = task)
+            _state.update { if (it.activePath == path) it.copy(tasks = tasks) else it }
+            val a = _state.value.repos.firstOrNull { it.path == path }
+            if (a != null && !keepTask && tasks.isNotEmpty() && a.task !in tasks) {
+                val repos = _state.value.repos.map { if (it.path == path) it.copy(task = tasks.first()) else it }
+                prefs.repos = repos
+                _state.update { it.copy(repos = repos) }
             }
         }
+    }
+
+    fun selectRepo(path: String) {
+        if (path == _state.value.activePath) return
+        prefs.active = path
+        baseline = 0L
+        probeFailed = false
+        _state.update {
+            it.copy(activePath = path, git = null, gitError = "", gitLog = "", tasks = emptyList())
+        }
+        scan(path, keepTask = true)
+        gitRefresh()
+    }
+
+    fun addFolder(path: String) {
+        val p = path.trimEnd('/')
+        if (p.isEmpty()) return
+        registerRepo(File(p).name, p, "")
+        gitRefresh()
+    }
+
+    private fun registerRepo(name: String, path: String, url: String) {
+        val s = _state.value
+        val existing = s.repos.any { it.path == path }
+        val repos = if (existing) s.repos else s.repos + RepoEntry(name, path, url)
+        prefs.repos = repos
+        prefs.active = path
+        baseline = 0L
+        probeFailed = false
+        _state.update {
+            it.copy(repos = repos, activePath = path, git = null, gitError = "", gitLog = "", tasks = emptyList())
+        }
+        scan(path, keepTask = existing)
+    }
+
+    fun removeActive() {
+        val s = _state.value
+        val repos = s.repos.filter { it.path != s.activePath }
+        val next = repos.firstOrNull()?.path.orEmpty()
+        prefs.repos = repos
+        prefs.active = next
+        baseline = 0L
+        _state.update {
+            it.copy(repos = repos, activePath = next, git = null, gitError = "", gitLog = "", tasks = emptyList())
+        }
+        if (next.isNotEmpty()) {
+            scan(next, keepTask = true)
+            gitRefresh()
+        }
+    }
+
+    fun setCbToken(v: String) {
+        prefs.cbToken = v
+        _state.update { it.copy(cbToken = v, cbError = "") }
+    }
+
+    fun connectCodeberg() {
+        val t = _state.value.cbToken.trim()
+        if (t.isEmpty()) return
+        _state.update { it.copy(cbBusy = true, cbError = "") }
+        viewModelScope.launch {
+            Codeberg.user(t)
+                .onSuccess { u ->
+                    prefs.cbToken = t
+                    prefs.cbUser = u.login
+                    prefs.cbEmail = u.email
+                    _state.update {
+                        it.copy(cbBusy = false, cbToken = t, cbUser = u.login, cbEmail = u.email, cbError = "", cbLoaded = false)
+                    }
+                    loadCbRepos()
+                }
+                .onFailure { e ->
+                    _state.update { it.copy(cbBusy = false, cbUser = "", cbError = e.message.orEmpty()) }
+                }
+        }
+    }
+
+    fun disconnectCodeberg() {
+        prefs.cbToken = ""
+        prefs.cbUser = ""
+        prefs.cbEmail = ""
+        _state.update {
+            it.copy(cbToken = "", cbUser = "", cbEmail = "", cbRepos = emptyList(), cbLoaded = false, cbError = "")
+        }
+    }
+
+    fun loadCbRepos() {
+        val t = _state.value.cbToken.trim()
+        if (t.isEmpty() || _state.value.cbBusy) return
+        _state.update { it.copy(cbBusy = true, cbError = "") }
+        viewModelScope.launch {
+            Codeberg.repos(t)
+                .onSuccess { list ->
+                    _state.update { it.copy(cbBusy = false, cbRepos = list, cbLoaded = true) }
+                }
+                .onFailure { e ->
+                    _state.update { it.copy(cbBusy = false, cbError = e.message.orEmpty(), cbLoaded = true) }
+                }
+        }
+    }
+
+    fun cloneRepo(rawUrl: String, nameHint: String, branch: String) {
+        val s = _state.value
+        val url = RepoNames.normalize(rawUrl)
+        if (url.isEmpty()) return
+        val name = RepoNames.folder(nameHint.ifBlank { RepoNames.fromUrl(url) })
+        val dest = s.reposDir.trimEnd('/') + "/" + name
+        if (s.repos.any { it.path == dest }) {
+            selectRepo(dest)
+            _events.tryEmit("Already added")
+            return
+        }
+        runGit("clone", dest, url, branch.trim(), "Cloning $name") { registerRepo(name, dest, url) }
+    }
+
+    fun linkActive(rawUrl: String, branch: String) {
+        val r = _state.value.active ?: return
+        val url = RepoNames.normalize(rawUrl)
+        if (url.isEmpty()) return
+        runGit("link", r.path, url, branch.trim(), "Connecting") {
+            updateRepoUrl(r.path, url)
+            scan(r.path, keepTask = true)
+        }
+    }
+
+    fun gitRefresh() {
+        val r = _state.value.active ?: return
+        runGit("state", r.path)
+    }
+
+    fun gitSync() {
+        val r = _state.value.active ?: return
+        runGit("pull", r.path, label = "Syncing") { scan(r.path, keepTask = true) }
+    }
+
+    fun gitFetch() {
+        val r = _state.value.active ?: return
+        runGit("fetch", r.path, label = "Fetching")
+    }
+
+    fun gitPush(message: String) {
+        val r = _state.value.active ?: return
+        runGit("push", r.path, message.trim(), label = "Pushing")
+    }
+
+    fun gitCheckout(branch: String) {
+        val r = _state.value.active ?: return
+        runGit("checkout", r.path, branch, label = "Switching to $branch") { scan(r.path, keepTask = true) }
+    }
+
+    fun gitDiscard() {
+        val r = _state.value.active ?: return
+        runGit("discard", r.path, label = "Resetting") { scan(r.path, keepTask = true) }
+    }
+
+    private fun runGit(
+        op: String,
+        dest: String,
+        a1: String = "",
+        a2: String = "",
+        label: String = "",
+        onOk: () -> Unit = {}
+    ) {
+        val quiet = label.isEmpty()
+        val ctx = getApplication<Application>()
+        synchronized(gitLock) {
+            val s = _state.value
+            if (s.gitRunning || s.buildBusy) return
+            _state.update {
+                it.copy(gitRunning = true, gitLabel = label, gitError = if (quiet) it.gitError else "")
+            }
+        }
+        val dir = File(LOG_DIR)
+        val prepared = runCatching {
+            dir.mkdirs()
+            File(dir, GIT_LOG).writeText("")
+            File(dir, GIT_OUT).delete()
+            File(dir, GIT_STATUS).writeText("QUEUED")
+        }.isSuccess
+        if (!prepared) return gitFailed(quiet, "Cannot write to shared storage. Grant All files access.")
+        val script = ctx.assets.open("git.sh").bufferedReader().use { it.readText() }
+        val st = _state.value
+        val args = listOf(
+            LOG_DIR, op, dest, a1, a2,
+            CB_HOST, st.cbUser.ifEmpty { "token" }, st.cbToken.trim(), st.cbUser, st.cbEmail
+        )
+        TermuxBridge.run(ctx, script, args)
+            .onFailure { return gitFailed(quiet, "Termux call failed: ${it.message}") }
+        pollGit(quiet, dest, onOk)
+    }
+
+    private fun gitFailed(quiet: Boolean, msg: String) {
+        if (quiet) probeFailed = true
+        _state.update {
+            it.copy(gitRunning = false, gitLabel = "", gitError = if (quiet) it.gitError else msg)
+        }
+    }
+
+    private fun pollGit(quiet: Boolean, dest: String, onOk: () -> Unit) {
+        gitPollJob?.cancel()
+        val t0 = System.currentTimeMillis()
+        gitPollJob = viewModelScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                val status = runCatching { File(LOG_DIR, GIT_STATUS).readText().trim() }.getOrDefault("")
+                val log = tail(File(LOG_DIR, GIT_LOG), 16_000)
+                val elapsed = (System.currentTimeMillis() - t0) / 1000
+                when {
+                    status.startsWith("SUCCESS") -> {
+                        finishGit(true, status.substringAfter('|', ""), quiet, dest, log, onOk)
+                        break
+                    }
+                    status.startsWith("FAILED") -> {
+                        finishGit(false, status.substringAfter('|', ""), quiet, dest, log) {}
+                        break
+                    }
+                    status.startsWith("RUNNING") -> _state.update { it.copy(gitLog = log) }
+                    elapsed > 25 -> {
+                        finishGit(
+                            false,
+                            "Termux did not start the job. Finish the one-time Termux setup (allow-external-apps, storage) and try again.",
+                            quiet, dest, log
+                        ) {}
+                        break
+                    }
+                }
+                delay(350)
+            }
+        }
+    }
+
+    private fun finishGit(ok: Boolean, msg: String, quiet: Boolean, dest: String, log: String, onOk: () -> Unit) {
+        val info = runCatching { GitParse.info(File(LOG_DIR, GIT_OUT).readText()) }.getOrNull()
+        if (ok) {
+            probeFailed = false
+            onOk()
+        } else if (quiet) {
+            probeFailed = true
+        }
+        if (dest == _state.value.activePath) baseline = TreeWatch.fingerprint(File(dest))
+        _state.update { s ->
+            s.copy(
+                git = if (info != null && info.path == s.activePath) info else s.git,
+                gitRunning = false,
+                gitLabel = "",
+                gitLog = log,
+                gitError = when {
+                    ok -> ""
+                    quiet -> s.gitError
+                    else -> msg
+                }
+            )
+        }
+        if (ok && !quiet) _events.tryEmit(msg)
     }
 
     fun startSetup() {
@@ -140,7 +482,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startBuild() {
         val s = _state.value
-        if (s.src.isBlank()) return fail(JobKind.BUILD, "Pick the project folder first.")
+        val a = s.active ?: return fail(JobKind.BUILD, "Add a repository first.")
+        if (s.gitRunning) return
         val ctx = getApplication<Application>()
         val dir = File(LOG_DIR)
         val ok = runCatching {
@@ -151,8 +494,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!ok) return fail(JobKind.BUILD, "Cannot write to shared storage. Grant All files access.")
         val script = ctx.assets.open("build.sh").bufferedReader().use { it.readText() }
         val args = listOf(
-            s.src, File(s.src).name, s.out.ifBlank { DEFAULT_OUT }, s.task.trim(),
-            s.version.trim(), s.user.trim(), s.token.trim(), LOG_DIR
+            a.path, File(a.path).name, s.out.ifBlank { DEFAULT_OUT }, a.task.trim(),
+            a.version.trim(), s.user.trim(), s.token.trim(), LOG_DIR
         )
         TermuxBridge.run(ctx, script, args)
             .onFailure { return fail(JobKind.BUILD, "Termux call failed: ${it.message}") }
