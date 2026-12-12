@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -97,7 +98,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
                 )
                 ExpButton(onClick = goSetup) { Text("Open Setup") }
             } else {
-                TextButton(onClick = { vm.loadReleases(true) }, enabled = !r.loading) { Text("Refresh") }
+                ExpButton(onClick = { vm.loadReleases(true) }, enabled = !r.loading, kind = BtnKind.Outlined) { Text("Refresh") }
             }
         }
     }
@@ -135,15 +136,16 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )
-            TextButton(onClick = { vm.setVersion(f.version) }) { Text("Set build version to ${f.version}") }
+            ExpButton(onClick = { vm.setVersion(f.version) }, kind = BtnKind.Outlined) { Text("Set build version to ${f.version}") }
         }
-        OutlinedTextField(
+        TextField(
             value = f.notes,
             onValueChange = { v -> vm.editRelease { it.copy(notes = v) } },
             label = { Text("Release notes (changelog)") },
             minLines = 4,
             maxLines = 12,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(20.dp),
+            colors = softColors(),
             modifier = Modifier.fillMaxWidth()
         )
         Text(
@@ -163,7 +165,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
             )
         }
         if (r.notes.isNotEmpty()) {
-            TextButton(onClick = { vm.editRelease { it.copy(notes = "") } }) { Text("Regenerate from commits") }
+            ExpButton(onClick = { vm.editRelease { it.copy(notes = "") } }, kind = BtnKind.Outlined) { Text("Regenerate from commits") }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -176,7 +178,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
             }
             Switch(checked = r.updateBundle, onCheckedChange = { v -> vm.editRelease { it.copy(updateBundle = v) } })
         }
-        TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide advanced" else "Advanced") }
+        ExpButton(onClick = { advanced = !advanced }, kind = BtnKind.Outlined) { Text(if (advanced) "Hide advanced" else "Advanced") }
         if (advanced) {
             AutoField("Tag", r.tag, f.tag) { v -> vm.editRelease { it.copy(tag = v) } }
             AutoField("File name on the release", r.assetName, f.assetName) { v -> vm.editRelease { it.copy(assetName = v) } }
@@ -257,13 +259,14 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
 
 @Composable
 private fun AutoField(label: String, raw: String, auto: String, onChange: (String) -> Unit) {
-    OutlinedTextField(
+    TextField(
         value = raw,
         onValueChange = onChange,
         label = { Text(label) },
         placeholder = { Text(auto) },
         singleLine = true,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
+            colors = softColors(),
         modifier = Modifier.fillMaxWidth()
     )
 }

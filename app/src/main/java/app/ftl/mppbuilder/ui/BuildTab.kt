@@ -105,10 +105,7 @@ internal fun BuildTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goRelea
     }
 
     if (buildNow && s.phase == Phase.SUCCESS) {
-        Card(
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
-        ) {
+        AppCard(container = MaterialTheme.colorScheme.tertiaryContainer, outlined = false) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "Saved in %d:%02d".format(s.elapsed / 60, s.elapsed % 60),

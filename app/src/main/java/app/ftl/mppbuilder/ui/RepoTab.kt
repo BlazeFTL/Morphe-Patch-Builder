@@ -52,6 +52,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.TextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -154,10 +155,7 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
             )
         }
 
-        Card(
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-        ) {
+        AppCard {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -382,7 +380,7 @@ private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onUpload: () 
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(cs.surfaceContainerHighest, RoundedCornerShape(18.dp))
+                .background(cs.surfaceContainer, RoundedCornerShape(20.dp))
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -666,12 +664,13 @@ private fun UploadDialog(g: GitInfo, onDismiss: () -> Unit, onConfirm: (String) 
                         if (deletes.size > 5) Text("+${deletes.size - 5} more", color = cs.onErrorContainer, fontSize = 11.sp)
                     }
                 }
-                OutlinedTextField(
+                TextField(
                     value = msg,
                     onValueChange = { msg = it },
                     label = { Text("Commit message") },
                     placeholder = { Text("Update from MPP Builder") },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = softColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
