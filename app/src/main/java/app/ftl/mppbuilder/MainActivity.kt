@@ -7,11 +7,16 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.ftl.mppbuilder.ui.AppTheme
 import app.ftl.mppbuilder.ui.MainScreen
+import app.ftl.mppbuilder.ui.resolveDark
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
+    private val themeVm: ThemeViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
@@ -20,8 +25,17 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         setContent {
-            AppTheme {
-                MainScreen(vm)
+            val t by themeVm.state.collectAsStateWithLifecycle()
+            val dark = resolveDark(t)
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+                    navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                )
+                onDispose { }
+            }
+            AppTheme(t) {
+                MainScreen(vm, themeVm)
             }
         }
     }

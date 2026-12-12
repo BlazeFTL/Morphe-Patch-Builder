@@ -89,13 +89,15 @@ internal fun copyText(ctx: Context, text: String) {
     cm.setPrimaryClip(ClipData.newPlainText("mpp-builder", text))
 }
 
-internal val CardShape = RoundedCornerShape(32.dp)
+internal val CardShape = RoundedCornerShape(28.dp)
+internal val WideH = 46.dp
+internal val BtnPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
 
 @Composable
 internal fun AppCard(
     modifier: Modifier = Modifier,
     container: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
-    outlined: Boolean = true,
+    outlined: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
@@ -159,18 +161,22 @@ internal fun SectionCard(
 ) {
     AppCard {
         Column(
-            Modifier.animateContentSize().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.animateContentSize().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                IconBadge(icon)
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
                 Text(
                     title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -183,7 +189,7 @@ internal fun SectionCard(
 internal enum class BtnKind { Filled, Tonal, Outlined, Danger }
 
 @Composable
-internal fun Modifier.pressScale(source: MutableInteractionSource, to: Float = 0.94f): Modifier {
+internal fun Modifier.pressScale(source: MutableInteractionSource, to: Float = 0.97f): Modifier {
     val down by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (down) to else 1f,
@@ -202,7 +208,7 @@ internal fun ExpButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     kind: BtnKind = BtnKind.Tonal,
-    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    contentPadding: PaddingValues = BtnPadding,
     content: @Composable RowScope.() -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
@@ -288,7 +294,7 @@ internal fun PathField(
         label = { Text(label) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = softColors(),
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         trailingIcon = if (onBrowse == null) null else ({ TextButton(onClick = onBrowse) { Text("Browse") } })
@@ -304,7 +310,7 @@ internal fun SecretField(label: String, value: String, onValue: (String) -> Unit
         label = { Text(label) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = softColors(),
         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = { TextButton(onClick = { show = !show }) { Text(if (show) "Hide" else "Show") } }
@@ -326,11 +332,11 @@ internal fun Pill(text: String, container: Color, content: Color) {
 internal fun BusyCard(title: String, elapsed: Long, onCancel: (() -> Unit)?) {
     AppCard(container = MaterialTheme.colorScheme.primaryContainer, outlined = false) {
         Row(
-            Modifier.padding(20.dp).fillMaxWidth(),
+            Modifier.padding(16.dp).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            ExpressiveLoader(Modifier.size(44.dp), MaterialTheme.colorScheme.primary)
+            ExpressiveLoader(Modifier.size(36.dp), MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f)) {
                 Text(
                     title,
@@ -357,7 +363,7 @@ internal fun ErrorCard(text: String) {
     AppCard(container = MaterialTheme.colorScheme.errorContainer, outlined = false) {
         Text(
             text.ifBlank { "Failed." },
-            Modifier.padding(20.dp),
+            Modifier.padding(16.dp),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onErrorContainer
         )
@@ -369,7 +375,7 @@ internal fun NoteCard(text: String) {
     AppCard(container = MaterialTheme.colorScheme.tertiaryContainer, outlined = false) {
         Text(
             text,
-            Modifier.padding(20.dp),
+            Modifier.padding(16.dp),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onTertiaryContainer
         )

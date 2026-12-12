@@ -65,6 +65,10 @@ class Prefs(context: Context) {
         get() = sp.getString("lastMpp", "") ?: ""
         set(v) = str("lastMpp", v)
 
+    var theme: ThemeSettings
+        get() = ThemeSettings.parse(sp.getString("theme", "") ?: "")
+        set(v) = str("theme", v.toJson())
+
     var repos: List<RepoEntry>
         get() = runCatching {
             val a = JSONArray(sp.getString("repos", "[]") ?: "[]")

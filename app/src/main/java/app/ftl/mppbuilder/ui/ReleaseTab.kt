@@ -204,7 +204,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
         ExpButton(kind = BtnKind.Filled, 
             onClick = { confirm = true },
             enabled = canPublish,
-            modifier = Modifier.fillMaxWidth().height(64.dp)
+            modifier = Modifier.fillMaxWidth().height(WideH)
         ) { Text("Publish ${f.tag}", style = MaterialTheme.typography.titleMedium) }
     }
 
@@ -233,6 +233,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
 
     if (confirm) {
         AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
             onDismissRequest = { confirm = false },
             title = { Text("Publish ${f.tag}?") },
             text = {

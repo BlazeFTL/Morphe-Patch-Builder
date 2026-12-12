@@ -8,6 +8,14 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,7 +46,7 @@ private const val TERMUX_ONCE =
     "mkdir -p ~/.termux; sed -i '/allow-external-apps/d' ~/.termux/termux.properties 2>/dev/null; echo 'allow-external-apps=true' >> ~/.termux/termux.properties; termux-reload-settings; ls /sdcard >/dev/null 2>&1 || termux-setup-storage"
 
 @Composable
-internal fun SetupTab(s: UiState, vm: MainViewModel) {
+internal fun SetupTab(s: UiState, vm: MainViewModel, onTheme: () -> Unit) {
     val ctx = LocalContext.current
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         vm.refreshEnv()
@@ -47,6 +55,32 @@ internal fun SetupTab(s: UiState, vm: MainViewModel) {
         uri?.let { PathUtil.treeToPath(it) }?.let(vm::setReposDir)
     }
     val setupNow = s.kind == JobKind.SETUP
+
+    AppCard {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onTheme)
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(Modifier.size(32.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+            Column(Modifier.weight(1f)) {
+                Text("Theme", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Mode, color, bottom bar, text and UI scaling",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 
     SectionCard("Engine") {
         CheckRow("Termux installed", s.termuxInstalled, "Get") {

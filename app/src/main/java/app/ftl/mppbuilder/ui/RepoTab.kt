@@ -116,16 +116,16 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
             ExpButton(kind = BtnKind.Filled, 
                 onClick = { dlg = Dlg.Picker },
                 enabled = idle,
-                modifier = Modifier.fillMaxWidth().height(52.dp)
+                modifier = Modifier.fillMaxWidth().height(WideH)
             ) { Text("Download from Codeberg") }
             ExpButton(
                 onClick = { dlg = Dlg.CloneUrl },
                 enabled = idle,
-                modifier = Modifier.fillMaxWidth().height(52.dp)
+                modifier = Modifier.fillMaxWidth().height(WideH)
             ) { Text("Download from a link") }
             ExpButton(kind = BtnKind.Outlined, 
                 onClick = { folderPicker.launch(null) },
-                modifier = Modifier.fillMaxWidth().height(52.dp)
+                modifier = Modifier.fillMaxWidth().height(WideH)
             ) { Text("Use a folder on this phone") }
             if (!s.ready) {
                 Text(
@@ -156,7 +156,7 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
         }
 
         AppCard {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -203,7 +203,7 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                         ExpButton(kind = BtnKind.Filled, 
                             onClick = { dlg = Dlg.Link },
                             enabled = idle,
-                            modifier = Modifier.fillMaxWidth().height(52.dp)
+                            modifier = Modifier.fillMaxWidth().height(WideH)
                         ) { Text("Link to a repository") }
                     }
                     else -> {
@@ -346,7 +346,7 @@ private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onUpload: () 
             )
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
             g.branches.forEach { b ->
                 val current = b == g.branch
                 DropdownMenuItem(
@@ -445,7 +445,7 @@ private fun ActionBlock(title: String, caption: String, enabled: Boolean, kind: 
                 0 -> BtnKind.Tonal
                 else -> BtnKind.Danger
             },
-            modifier = Modifier.fillMaxWidth().height(52.dp)
+            modifier = Modifier.fillMaxWidth().height(WideH)
         ) {
             if (kind == 0) {
                 Icon(Icons.Filled.Refresh, contentDescription = null)
@@ -577,7 +577,7 @@ private fun AddMenu(onCodeberg: () -> Unit, onUrl: () -> Unit, onFolder: () -> U
             label = { Text("Add") },
             leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
             DropdownMenuItem(text = { Text("Download from Codeberg") }, onClick = { open = false; onCodeberg() })
             DropdownMenuItem(text = { Text("Download from a link") }, onClick = { open = false; onUrl() })
             DropdownMenuItem(text = { Text("Use a folder on this phone") }, onClick = { open = false; onFolder() })
@@ -590,7 +590,7 @@ private fun RepoMenu(enabled: Boolean, remote: String, onFetch: () -> Unit, onRe
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
             DropdownMenuItem(
                 text = { Text("Check $remote for new commits") },
                 enabled = enabled,
@@ -612,6 +612,7 @@ private fun UrlDialog(
     var url by remember { mutableStateOf(initial) }
     var branch by remember { mutableStateOf("") }
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -635,6 +636,7 @@ private fun UploadDialog(g: GitInfo, onDismiss: () -> Unit, onConfirm: (String) 
     val cs = MaterialTheme.colorScheme
     val deletes = g.changes.filter { it.code == "D" }
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         onDismissRequest = onDismiss,
         title = { Text("Upload my changes?") },
         text = {
@@ -690,6 +692,7 @@ private fun UploadDialog(g: GitInfo, onDismiss: () -> Unit, onConfirm: (String) 
 @Composable
 private fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(body) },

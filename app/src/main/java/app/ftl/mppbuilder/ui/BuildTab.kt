@@ -96,7 +96,7 @@ internal fun BuildTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goRelea
         ExpButton(kind = BtnKind.Filled, 
             onClick = vm::startBuild,
             enabled = s.ready && !s.busy,
-            modifier = Modifier.fillMaxWidth().height(64.dp)
+            modifier = Modifier.fillMaxWidth().height(WideH)
         ) {
             Icon(Icons.Filled.Build, contentDescription = null)
             Spacer(Modifier.width(10.dp))
@@ -106,7 +106,7 @@ internal fun BuildTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goRelea
 
     if (buildNow && s.phase == Phase.SUCCESS) {
         AppCard(container = MaterialTheme.colorScheme.tertiaryContainer, outlined = false) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "Saved in %d:%02d".format(s.elapsed / 60, s.elapsed % 60),
                     style = MaterialTheme.typography.titleMedium,
