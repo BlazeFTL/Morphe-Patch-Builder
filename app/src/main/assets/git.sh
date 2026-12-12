@@ -204,6 +204,34 @@ op_pull() {
   MSG="Updated, $BEHIND new commit(s)"
 }
 
+op_autosync() {
+  need_repo
+  if ! run fetch --prune origin; then
+    MSG="Could not check: $ERR"
+    return 0
+  fi
+  UP="$(upstream)"
+  if [ -z "$UP" ]; then
+    MSG="Branch is not on the remote yet"
+    return 0
+  fi
+  BEHIND="$(G rev-list --count 'HEAD..@{u}' 2>/dev/null)"
+  AHEAD="$(G rev-list --count '@{u}..HEAD' 2>/dev/null)"
+  if [ "${BEHIND:-0}" -eq 0 ]; then
+    MSG="Up to date"
+    return 0
+  fi
+  if [ "${AHEAD:-0}" -gt 0 ] || [ -n "$(G status --porcelain=v1 -uno 2>/dev/null)" ]; then
+    MSG="Waiting: $BEHIND new commit(s) on the remote, but this folder has edits"
+    return 0
+  fi
+  if ! run merge --ff-only '@{u}'; then
+    MSG="Could not update: $ERR"
+    return 0
+  fi
+  MSG="Auto-synced $BEHIND new commit(s)"
+}
+
 op_checkout() {
   need_repo
   B="$A1"
@@ -269,6 +297,7 @@ case "$OP" in
   state) op_state ;;
   fetch) op_fetch ;;
   pull) op_pull ;;
+  autosync) op_autosync ;;
   checkout) op_checkout ;;
   push) op_push ;;
   discard) op_discard ;;

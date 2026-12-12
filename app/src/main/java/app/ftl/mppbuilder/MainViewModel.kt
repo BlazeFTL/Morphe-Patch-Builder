@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.concurrent.ConcurrentHashMap
 
 enum class Phase { IDLE, QUEUED, RUNNING, SUCCESS, FAILED }
 
@@ -85,6 +86,8 @@ data class UiState(
     val gitLabel: String = "",
     val gitLog: String = "",
     val gitError: String = "",
+    val lastCheck: Long = 0,
+    val autoNote: String = "",
     val lastMpp: String = "",
     val rel: ReleaseUi = ReleaseUi()
 ) {
@@ -106,6 +109,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var gitPollJob: Job? = null
     private var watchJob: Job? = null
     private val gitLock = Any()
+    private val lastAutoAt = ConcurrentHashMap<String, Long>()
 
     @Volatile
     private var baseline = 0L
@@ -186,6 +190,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         } else if (fp != baseline) {
                             baseline = fp
                             runGit("state", a.path)
+                        } else if (a.autoSync && g.upstream.isNotEmpty()) {
+                            autoCheck(a)
                         }
                     }
                 }
@@ -193,6 +199,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    private fun autoCheck(a: RepoEntry) {
+        val now = System.currentTimeMillis()
+        val last = lastAutoAt[a.path] ?: 0L
+        if (now - last < a.autoMinutes * 60_000L) return
+        val started = runGit("autosync", a.path) { msg ->
+            _state.update { it.copy(lastCheck = System.currentTimeMillis(), autoNote = msg) }
+            if (msg.startsWith("Auto-synced")) {
+                scan(a.path, keepTask = true)
+                _events.tryEmit(msg)
+            }
+        }
+        if (started) lastAutoAt[a.path] = now
+    }
+
+    fun setAutoSync(v: Boolean) {
+        lastAutoAt.remove(_state.value.activePath)
+        updateActive { it.copy(autoSync = v) }
+        _state.update { it.copy(autoNote = "", lastCheck = 0) }
+    }
+
+    fun setAutoMinutes(v: Int) = updateActive { it.copy(autoMinutes = v) }
 
     fun setOut(v: String) {
         prefs.out = v
@@ -251,7 +279,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         baseline = 0L
         probeFailed = false
         _state.update {
-            it.copy(activePath = path, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi())
+            it.copy(activePath = path, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi(), lastCheck = 0, autoNote = "")
         }
         scan(path, keepTask = true)
         gitRefresh()
@@ -273,7 +301,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         baseline = 0L
         probeFailed = false
         _state.update {
-            it.copy(repos = repos, activePath = path, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi())
+            it.copy(repos = repos, activePath = path, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi(), lastCheck = 0, autoNote = "")
         }
         scan(path, keepTask = existing)
     }
@@ -286,7 +314,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.active = next
         baseline = 0L
         _state.update {
-            it.copy(repos = repos, activePath = next, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi())
+            it.copy(repos = repos, activePath = next, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi(), lastCheck = 0, autoNote = "")
         }
         if (next.isNotEmpty()) {
             scan(next, keepTask = true)
@@ -404,13 +432,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         a1: String = "",
         a2: String = "",
         label: String = "",
-        onOk: () -> Unit = {}
-    ) {
+        onOk: (String) -> Unit = {}
+    ): Boolean {
         val quiet = label.isEmpty()
         val ctx = getApplication<Application>()
         synchronized(gitLock) {
             val s = _state.value
-            if (s.gitRunning || s.buildBusy) return
+            if (s.gitRunning || s.buildBusy) return false
             _state.update {
                 it.copy(gitRunning = true, gitLabel = label, gitError = if (quiet) it.gitError else "")
             }
@@ -422,7 +450,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             File(dir, GIT_OUT).delete()
             File(dir, GIT_STATUS).writeText("QUEUED")
         }.isSuccess
-        if (!prepared) return gitFailed(quiet, "Cannot write to shared storage. Grant All files access.")
+        if (!prepared) {
+            gitFailed(quiet, "Cannot write to shared storage. Grant All files access.")
+            return false
+        }
         val script = ctx.assets.open("git.sh").bufferedReader().use { it.readText() }
         val st = _state.value
         val args = listOf(
@@ -430,8 +461,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             CB_HOST, st.cbUser.ifEmpty { "token" }, st.cbToken.trim(), st.cbUser, st.cbEmail
         )
         TermuxBridge.run(ctx, script, args)
-            .onFailure { return gitFailed(quiet, "Termux call failed: ${it.message}") }
+            .onFailure {
+                gitFailed(quiet, "Termux call failed: ${it.message}")
+                return false
+            }
         pollGit(quiet, dest, onOk)
+        return true
     }
 
     private fun gitFailed(quiet: Boolean, msg: String) {
@@ -441,7 +476,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun pollGit(quiet: Boolean, dest: String, onOk: () -> Unit) {
+    private fun pollGit(quiet: Boolean, dest: String, onOk: (String) -> Unit) {
         gitPollJob?.cancel()
         val t0 = System.currentTimeMillis()
         gitPollJob = viewModelScope.launch(Dispatchers.IO) {
@@ -473,11 +508,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun finishGit(ok: Boolean, msg: String, quiet: Boolean, dest: String, log: String, onOk: () -> Unit) {
+    private fun finishGit(ok: Boolean, msg: String, quiet: Boolean, dest: String, log: String, onOk: (String) -> Unit) {
         val info = runCatching { GitParse.info(File(LOG_DIR, GIT_OUT).readText()) }.getOrNull()
         if (ok) {
             probeFailed = false
-            onOk()
+            onOk(msg)
         } else if (quiet) {
             probeFailed = true
         }

@@ -10,7 +10,9 @@ data class RepoEntry(
     val url: String = "",
     val task: String = DEFAULT_TASK,
     val version: String = "",
-    val localOnly: Boolean = false
+    val localOnly: Boolean = false,
+    val autoSync: Boolean = false,
+    val autoMinutes: Int = 15
 )
 
 data class GitChange(val code: String, val path: String)

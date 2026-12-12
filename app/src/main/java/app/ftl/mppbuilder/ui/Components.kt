@@ -5,20 +5,27 @@ package app.ftl.mppbuilder.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -30,6 +37,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -69,7 +78,10 @@ internal fun SectionCard(title: String, content: @Composable ColumnScope.() -> U
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            Modifier.animateContentSize().padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Text(
                 title,
                 style = MaterialTheme.typography.titleMedium,
@@ -78,6 +90,78 @@ internal fun SectionCard(title: String, content: @Composable ColumnScope.() -> U
             )
             content()
         }
+    }
+}
+
+internal enum class BtnKind { Filled, Tonal, Outlined, Danger }
+
+@Composable
+internal fun Modifier.pressScale(source: MutableInteractionSource, to: Float = 0.94f): Modifier {
+    val down by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (down) to else 1f,
+        animationSpec = spring(dampingRatio = 0.4f, stiffness = 800f),
+        label = "press"
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+@Composable
+internal fun ExpButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    kind: BtnKind = BtnKind.Tonal,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    content: @Composable RowScope.() -> Unit
+) {
+    val source = remember { MutableInteractionSource() }
+    val m = modifier.pressScale(source)
+    when (kind) {
+        BtnKind.Filled -> Button(
+            onClick = onClick,
+            modifier = m,
+            enabled = enabled,
+            shape = CircleShape,
+            contentPadding = contentPadding,
+            interactionSource = source,
+            content = content
+        )
+        BtnKind.Tonal -> FilledTonalButton(
+            onClick = onClick,
+            modifier = m,
+            enabled = enabled,
+            shape = CircleShape,
+            contentPadding = contentPadding,
+            interactionSource = source,
+            content = content
+        )
+        BtnKind.Outlined -> OutlinedButton(
+            onClick = onClick,
+            modifier = m,
+            enabled = enabled,
+            shape = CircleShape,
+            contentPadding = contentPadding,
+            interactionSource = source,
+            content = content
+        )
+        BtnKind.Danger -> OutlinedButton(
+            onClick = onClick,
+            modifier = m,
+            enabled = enabled,
+            shape = CircleShape,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.error.copy(alpha = if (enabled) 1f else 0.38f)
+            ),
+            contentPadding = contentPadding,
+            interactionSource = source,
+            content = content
+        )
     }
 }
 
@@ -92,7 +176,7 @@ internal fun CheckRow(label: String, ok: Boolean, action: String, onAction: () -
         Spacer(Modifier.width(12.dp))
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         if (!ok) {
-            FilledTonalButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 16.dp)) {
+            ExpButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 16.dp)) {
                 Text(action)
             }
         }
@@ -172,7 +256,7 @@ internal fun BusyCard(title: String, elapsed: Long, onCancel: (() -> Unit)?) {
                 }
             }
             if (onCancel != null) {
-                OutlinedButton(onClick = onCancel) { Text("Cancel") }
+                ExpButton(onClick = onCancel, kind = BtnKind.Outlined) { Text("Cancel") }
             }
         }
     }

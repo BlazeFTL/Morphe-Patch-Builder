@@ -59,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,10 +72,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import app.ftl.mppbuilder.GitChange
 import app.ftl.mppbuilder.GitInfo
 import app.ftl.mppbuilder.MainViewModel
 import app.ftl.mppbuilder.PathUtil
+import app.ftl.mppbuilder.RepoEntry
 import app.ftl.mppbuilder.RepoNames
 import app.ftl.mppbuilder.UiState
 import app.ftl.mppbuilder.CB_HOST
@@ -109,17 +112,17 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Button(
+            ExpButton(kind = BtnKind.Filled, 
                 onClick = { dlg = Dlg.Picker },
                 enabled = idle,
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) { Text("Download from Codeberg") }
-            FilledTonalButton(
+            ExpButton(
                 onClick = { dlg = Dlg.CloneUrl },
                 enabled = idle,
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) { Text("Download from a link") }
-            OutlinedButton(
+            ExpButton(kind = BtnKind.Outlined, 
                 onClick = { folderPicker.launch(null) },
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) { Text("Use a folder on this phone") }
@@ -180,6 +183,7 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                         onRemove = { dlg = Dlg.Remove }
                     )
                 }
+                SyncPill(repo, g)
                 when {
                     g == null -> {
                         if (s.gitRunning) {
@@ -198,7 +202,7 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Button(
+                        ExpButton(kind = BtnKind.Filled, 
                             onClick = { dlg = Dlg.Link },
                             enabled = idle,
                             modifier = Modifier.fillMaxWidth().height(52.dp)
@@ -229,6 +233,8 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                 }
             }
         }
+
+        if (g != null && g.isRepo && !repo.localOnly) AutoSyncCard(s, repo, g, vm)
 
         if (s.gitError.isNotEmpty()) ErrorCard(s.gitError)
 
@@ -333,7 +339,7 @@ private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onUpload: () 
     val branchName = g.branch.ifEmpty { "detached ${g.head}" }
 
     Box {
-        OutlinedButton(onClick = { menu = true }, enabled = idle && g.branches.isNotEmpty()) {
+        ExpButton(kind = BtnKind.Outlined, onClick = { menu = true }, enabled = idle && g.branches.isNotEmpty()) {
             Text(
                 "Branch: $branchName",
                 maxLines = 1,
@@ -433,21 +439,21 @@ private fun Legend(word: String, meaning: String) {
 @Composable
 private fun ActionBlock(title: String, caption: String, enabled: Boolean, kind: Int, onClick: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        when (kind) {
-            1 -> Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text(title)
-            }
-            0 -> FilledTonalButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+        ExpButton(
+            onClick = onClick,
+            enabled = enabled,
+            kind = when (kind) {
+                1 -> BtnKind.Filled
+                0 -> BtnKind.Tonal
+                else -> BtnKind.Danger
+            },
+            modifier = Modifier.fillMaxWidth().height(52.dp)
+        ) {
+            if (kind == 0) {
                 Icon(Icons.Filled.Refresh, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text(title)
             }
-            else -> OutlinedButton(
-                onClick = onClick,
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            ) { Text(title) }
+            Text(title)
         }
         Text(
             caption,
@@ -455,6 +461,85 @@ private fun ActionBlock(title: String, caption: String, enabled: Boolean, kind: 
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 8.dp)
         )
+    }
+}
+
+@Composable
+private fun SyncPill(repo: RepoEntry, g: GitInfo?) {
+    val cs = MaterialTheme.colorScheme
+    val (text, bg, fg) = when {
+        repo.localOnly -> Triple("Local only", cs.secondaryContainer, cs.onSecondaryContainer)
+        g == null -> return
+        !g.isRepo -> Triple("Not linked", cs.surfaceContainerHighest, cs.onSurfaceVariant)
+        g.behind > 0 && (g.dirty || g.ahead > 0) -> Triple("Needs attention", cs.errorContainer, cs.onErrorContainer)
+        g.dirty -> Triple("${g.changeTotal} edited", cs.primaryContainer, cs.onPrimaryContainer)
+        g.ahead > 0 -> Triple("${g.ahead} to upload", cs.primaryContainer, cs.onPrimaryContainer)
+        g.behind > 0 -> Triple("${g.behind} new on ${g.remoteName}", cs.tertiaryContainer, cs.onTertiaryContainer)
+        else -> Triple("Up to date", cs.tertiaryContainer, cs.onTertiaryContainer)
+    }
+    Pill(text, bg, fg)
+}
+
+private fun ago(now: Long, then: Long): String {
+    val sec = ((now - then) / 1000).coerceAtLeast(0)
+    return when {
+        sec < 45 -> "just now"
+        sec < 3600 -> "${(sec + 30) / 60} min ago"
+        else -> "${sec / 3600} h ago"
+    }
+}
+
+@Composable
+private fun AutoSyncCard(s: UiState, repo: RepoEntry, g: GitInfo, vm: MainViewModel) {
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(20_000)
+            value = System.currentTimeMillis()
+        }
+    }
+    val host = g.remoteName
+    val canAuto = g.upstream.isNotEmpty()
+    SectionCard("Auto-sync") {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Keep this folder up to date", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (canAuto) {
+                        "While this app is open, checks $host and downloads new commits. It only updates when this folder has no edits. It never uploads anything for you."
+                    } else {
+                        "Upload this branch to $host first. Auto-sync needs a branch that exists there."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = repo.autoSync && canAuto, onCheckedChange = vm::setAutoSync, enabled = canAuto)
+        }
+        if (repo.autoSync && canAuto) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(5, 15, 30, 60).forEach { m ->
+                    FilterChip(
+                        selected = repo.autoMinutes == m,
+                        onClick = { vm.setAutoMinutes(m) },
+                        label = { Text("Every $m min") }
+                    )
+                }
+            }
+            val line = if (s.lastCheck == 0L) {
+                "First check runs in a few seconds."
+            } else {
+                "Last checked ${ago(now, s.lastCheck)}. ${s.autoNote}".trim()
+            }
+            Text(
+                line,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (s.gitRunning && s.gitLabel.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
     }
 }
 

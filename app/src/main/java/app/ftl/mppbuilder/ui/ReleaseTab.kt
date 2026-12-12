@@ -55,7 +55,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            FilledTonalButton(onClick = goRepo) { Text("Open Repository") }
+            ExpButton(onClick = goRepo) { Text("Open Repository") }
         }
         return
     }
@@ -74,7 +74,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error
             )
-            FilledTonalButton(onClick = goRepo) { Text("Open Repository") }
+            ExpButton(onClick = goRepo) { Text("Open Repository") }
         } else {
             Text(key, style = MaterialTheme.typography.titleMedium)
             Text(
@@ -95,7 +95,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error
                 )
-                FilledTonalButton(onClick = goSetup) { Text("Open Setup") }
+                ExpButton(onClick = goSetup) { Text("Open Setup") }
             } else {
                 TextButton(onClick = { vm.loadReleases(true) }, enabled = !r.loading) { Text("Refresh") }
             }
@@ -118,9 +118,9 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Choose a file") }
+            ExpButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Choose a file") }
             if (r.fileUri.isNotEmpty() && s.lastMpp.isNotEmpty()) {
-                OutlinedButton(onClick = { vm.editRelease { it.copy(fileUri = "", fileName = "") } }) {
+                ExpButton(kind = BtnKind.Outlined, onClick = { vm.editRelease { it.copy(fileUri = "", fileName = "") } }) {
                     Text("Use last build")
                 }
             }
@@ -199,11 +199,10 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
     if (r.busy) {
         BusyCard(r.step, -1, null)
     } else {
-        Button(
+        ExpButton(kind = BtnKind.Filled, 
             onClick = { confirm = true },
             enabled = canPublish,
-            modifier = Modifier.fillMaxWidth().height(64.dp),
-            shape = RoundedCornerShape(22.dp)
+            modifier = Modifier.fillMaxWidth().height(64.dp)
         ) { Text("Publish ${f.tag}", style = MaterialTheme.typography.titleMedium) }
     }
 
@@ -212,7 +211,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
             if (r.bundleError.isEmpty()) "${r.doneMsg}${if (r.updateBundle) " and updated repo files." else "."}" else r.doneMsg
         )
         if (r.doneUrl.isNotEmpty()) {
-            OutlinedButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.doneUrl))) }) {
+            ExpButton(kind = BtnKind.Outlined, onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.doneUrl))) }) {
                 Text("Open release page")
             }
         }
@@ -226,7 +225,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
     }
     if (r.bundleError.isNotEmpty()) {
         ErrorCard("The release is published, but the repo files were not updated: ${r.bundleError}")
-        FilledTonalButton(onClick = vm::retryBundle, enabled = !r.busy) { Text("Retry repo files update") }
+        ExpButton(onClick = vm::retryBundle, enabled = !r.busy) { Text("Retry repo files update") }
     }
     if (r.error.isNotEmpty()) ErrorCard(r.error)
 

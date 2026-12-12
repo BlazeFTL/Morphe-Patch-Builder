@@ -54,7 +54,7 @@ internal fun BuildTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goRelea
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            FilledTonalButton(onClick = goRepo) { Text("Open Repository") }
+            ExpButton(onClick = goRepo) { Text("Open Repository") }
         }
         return
     }
@@ -93,11 +93,10 @@ internal fun BuildTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goRelea
     if (s.buildBusy && buildNow) {
         BusyCard("Building", s.elapsed, vm::cancel)
     } else {
-        Button(
+        ExpButton(kind = BtnKind.Filled, 
             onClick = vm::startBuild,
             enabled = s.ready && !s.busy,
-            modifier = Modifier.fillMaxWidth().height(64.dp),
-            shape = RoundedCornerShape(22.dp)
+            modifier = Modifier.fillMaxWidth().height(64.dp)
         ) {
             Icon(Icons.Filled.Build, contentDescription = null)
             Spacer(Modifier.width(10.dp))
@@ -126,7 +125,7 @@ internal fun BuildTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goRelea
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { copyText(ctx, s.result) }) { Text("Copy path") }
-                    FilledTonalButton(onClick = goRelease) { Text("Release this build") }
+                    ExpButton(onClick = goRelease) { Text("Release this build") }
                 }
             }
         }

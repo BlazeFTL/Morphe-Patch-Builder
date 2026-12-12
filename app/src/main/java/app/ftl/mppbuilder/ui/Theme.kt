@@ -44,16 +44,21 @@ private val LightScheme = lightColorScheme(
 )
 
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(36.dp)
 )
 
 private val BaseType = Typography()
 private val AppType = BaseType.copy(
-    titleMedium = BaseType.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+    headlineMedium = BaseType.headlineMedium.copy(fontWeight = FontWeight.Bold),
+    headlineSmall = BaseType.headlineSmall.copy(fontWeight = FontWeight.Bold),
+    titleLarge = BaseType.titleLarge.copy(fontWeight = FontWeight.Bold),
+    titleMedium = BaseType.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 18.sp),
+    titleSmall = BaseType.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+    labelLarge = BaseType.labelLarge.copy(fontWeight = FontWeight.SemiBold)
 )
 
 @Composable

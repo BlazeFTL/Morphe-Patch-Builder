@@ -78,8 +78,8 @@ internal fun SetupTab(s: UiState, vm: MainViewModel) {
                 .padding(12.dp)
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(onClick = { copyText(ctx, TERMUX_ONCE) }) { Text("Copy command") }
-            FilledTonalButton(onClick = vm::startSetup, enabled = s.ready && !s.busy) {
+            ExpButton(kind = BtnKind.Outlined, onClick = { copyText(ctx, TERMUX_ONCE) }) { Text("Copy command") }
+            ExpButton(onClick = vm::startSetup, enabled = s.ready && !s.busy) {
                 Text("Install toolchain")
             }
         }
@@ -108,7 +108,7 @@ internal fun SetupTab(s: UiState, vm: MainViewModel) {
             Text(s.cbError, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton(onClick = vm::connectCodeberg, enabled = s.cbToken.isNotBlank() && !s.cbBusy) {
+            ExpButton(onClick = vm::connectCodeberg, enabled = s.cbToken.isNotBlank() && !s.cbBusy) {
                 if (s.cbBusy) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
@@ -116,7 +116,7 @@ internal fun SetupTab(s: UiState, vm: MainViewModel) {
                 }
             }
             if (s.cbToken.isNotEmpty()) {
-                OutlinedButton(onClick = vm::disconnectCodeberg) { Text("Disconnect") }
+                ExpButton(kind = BtnKind.Outlined, onClick = vm::disconnectCodeberg) { Text("Disconnect") }
             }
             TextButton(
                 onClick = {

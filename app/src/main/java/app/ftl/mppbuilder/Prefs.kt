@@ -76,7 +76,9 @@ class Prefs(context: Context) {
                     url = o.optString("url"),
                     task = o.optString("task").ifEmpty { DEFAULT_TASK },
                     version = o.optString("version"),
-                    localOnly = o.optBoolean("localOnly")
+                    localOnly = o.optBoolean("localOnly"),
+                    autoSync = o.optBoolean("autoSync"),
+                    autoMinutes = o.optInt("autoMinutes", 15).coerceIn(1, 1440)
                 )
             }.filter { it.path.isNotEmpty() }
         }.getOrDefault(emptyList())
@@ -91,6 +93,8 @@ class Prefs(context: Context) {
                         .put("task", it.task)
                         .put("version", it.version)
                         .put("localOnly", it.localOnly)
+                        .put("autoSync", it.autoSync)
+                        .put("autoMinutes", it.autoMinutes)
                 )
             }
             str("repos", a.toString())
