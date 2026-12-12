@@ -64,6 +64,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
     val f = Releaser.form(s)
     val key = "${f.owner}/${f.repo}"
     LaunchedEffect(key, s.cbToken, f.remoteOk) { vm.loadReleases() }
+    LaunchedEffect(key, r.loadedFor, r.latestTag, f.branch, s.cbToken) { vm.loadCommits() }
     val canPublish = f.remoteOk && s.cbToken.isNotBlank() && f.fileName.isNotEmpty() && !r.busy && !s.busy
 
     SectionCard("Where it goes") {
@@ -137,18 +138,38 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
             TextButton(onClick = { vm.setVersion(f.version) }) { Text("Set build version to ${f.version}") }
         }
         OutlinedTextField(
-            value = r.notes,
+            value = f.notes,
             onValueChange = { v -> vm.editRelease { it.copy(notes = v) } },
-            label = { Text("Release notes") },
-            placeholder = { Text(f.notes) },
+            label = { Text("Release notes (changelog)") },
+            minLines = 4,
+            maxLines = 12,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         )
+        Text(
+            if (r.commitsLoading) {
+                "Reading commits from Codeberg"
+            } else {
+                "Built from ${f.commitCount} commits since ${r.latestTag.ifEmpty { "the start" }}. ${f.listedCount} listed: only commits starting with fix:, feat:, bump: or perf: are included."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if ((s.git?.dirty == true) || ((s.git?.ahead ?: 0) > 0)) {
+            Text(
+                "Edits you have not uploaded are not in this list. Change the notes if needed.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (r.notes.isNotEmpty()) {
+            TextButton(onClick = { vm.editRelease { it.copy(notes = "") } }) { Text("Regenerate from commits") }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Update ${r.bundlePath} on ${f.branch}", style = MaterialTheme.typography.titleSmall)
+                Text("Update repo files on ${f.branch}", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Points Morphe Manager at the new file and version.",
+                    "Writes the new version and changelog into ${r.bundlePath}, CHANGELOG.md, gradle.properties and patches-list.json in one commit.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -170,7 +191,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
 
     Text(
         "Will create ${f.tag}, upload ${f.assetName}" +
-            (if (r.updateBundle) " and set version ${f.version} in ${r.bundlePath} on ${f.branch}." else "."),
+            (if (r.updateBundle) " and update repo files on ${f.branch}." else "."),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
@@ -188,7 +209,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
 
     if (r.doneMsg.isNotEmpty()) {
         NoteCard(
-            if (r.bundleError.isEmpty()) "${r.doneMsg}${if (r.updateBundle) " and updated ${r.bundlePath}." else "."}" else r.doneMsg
+            if (r.bundleError.isEmpty()) "${r.doneMsg}${if (r.updateBundle) " and updated repo files." else "."}" else r.doneMsg
         )
         if (r.doneUrl.isNotEmpty()) {
             OutlinedButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.doneUrl))) }) {
@@ -204,8 +225,8 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
         }
     }
     if (r.bundleError.isNotEmpty()) {
-        ErrorCard("The release is published, but ${r.bundlePath} was not updated: ${r.bundleError}")
-        FilledTonalButton(onClick = vm::retryBundle, enabled = !r.busy) { Text("Retry bundle update") }
+        ErrorCard("The release is published, but the repo files were not updated: ${r.bundleError}")
+        FilledTonalButton(onClick = vm::retryBundle, enabled = !r.busy) { Text("Retry repo files update") }
     }
     if (r.error.isNotEmpty()) ErrorCard(r.error)
 
@@ -218,7 +239,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
                     Text("This creates a public release on ${f.owner}/${f.repo} and uploads ${f.assetName}.")
                     if (r.updateBundle) {
                         Text(
-                            "It also commits ${r.bundlePath} on ${f.branch} so the bundle points to version ${f.version}.",
+                            "It also commits CHANGELOG.md, gradle.properties, patches-list.json and ${r.bundlePath} on ${f.branch} so the bundle points to version ${f.version}.",
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }

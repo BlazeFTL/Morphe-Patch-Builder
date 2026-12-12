@@ -50,7 +50,10 @@ data class ReleaseUi(
     val error: String = "",
     val doneUrl: String = "",
     val doneMsg: String = "",
-    val bundleError: String = ""
+    val bundleError: String = "",
+    val commits: List<CbCommit> = emptyList(),
+    val commitsFor: String = "",
+    val commitsLoading: Boolean = false
 )
 
 data class UiState(
@@ -534,6 +537,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 .onFailure { e ->
                     editRelease { it.copy(loading = false, loadedFor = key, loadError = e.message.orEmpty()) }
+                }
+        }
+    }
+
+    fun loadCommits() {
+        val s = _state.value
+        val f = Releaser.form(s)
+        val r = s.rel
+        val repoKey = "${f.owner}/${f.repo}"
+        val key = "$repoKey@${f.branch}>${r.latestTag}"
+        if (!f.remoteOk || s.cbToken.isBlank() || r.loadedFor != repoKey || r.commitsLoading || r.commitsFor == key) return
+        editRelease { it.copy(commitsLoading = true) }
+        viewModelScope.launch {
+            val t = s.cbToken.trim()
+            val stop = if (r.latestTag.isEmpty()) "" else Codeberg.tagCommit(t, f.owner, f.repo, r.latestTag).getOrNull().orEmpty()
+            Codeberg.commits(t, f.owner, f.repo, f.branch, stop)
+                .onSuccess { list ->
+                    editRelease { it.copy(commitsLoading = false, commitsFor = key, commits = list) }
+                }
+                .onFailure { e ->
+                    editRelease {
+                        it.copy(commitsLoading = false, commitsFor = key, commits = emptyList(), loadError = e.message.orEmpty())
+                    }
                 }
         }
     }

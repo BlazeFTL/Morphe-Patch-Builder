@@ -37,12 +37,18 @@ class ReleaseForm(
     val tag: String,
     val assetName: String,
     val branch: String,
-    val notes: String
+    val notes: String,
+    val autoNotes: String,
+    val commitCount: Int,
+    val listedCount: Int
 )
 
 object Releaser {
     private fun now(): String =
         SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
+
+    private fun today(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
 
     fun form(s: UiState): ReleaseForm {
         val r = s.rel
@@ -52,13 +58,16 @@ object Releaser {
         val fileVersion = Versions.fromFileName(fileName)
         val latestVersion = r.latestTag.trimStart('v', 'V')
         val prefix = r.latestTag.takeWhile { !it.isDigit() }.ifEmpty { "v" }
-        val next = Versions.next(latestVersion)
+        val next = Changelog.nextVersion(latestVersion, r.commits)
         val suggested = when {
             fileVersion != null && (latestVersion.isEmpty() || Versions.gt(fileVersion, latestVersion)) -> fileVersion
             next != null -> next
             else -> fileVersion ?: "1.0.0"
         }
         val version = r.version.trim().ifEmpty { suggested }
+        val tag = r.tag.trim().ifEmpty { prefix + version }
+        val repoUrl = if (ref != null) "https://${ref.host}/${ref.owner}/${ref.repo}" else ""
+        val auto = Changelog.notes(version, r.latestTag, tag, repoUrl, today(), r.commits)
         return ReleaseForm(
             owner = ref?.owner.orEmpty(),
             repo = ref?.repo.orEmpty(),
@@ -66,12 +75,15 @@ object Releaser {
             fileName = fileName,
             fileVersion = fileVersion,
             version = version,
-            tag = r.tag.trim().ifEmpty { prefix + version },
+            tag = tag,
             assetName = r.assetName.trim().ifEmpty {
                 Versions.assetName(r.latestAsset, latestVersion, version, ref?.repo ?: "patches")
             },
             branch = r.branch.trim().ifEmpty { s.git?.branch?.takeIf { it.isNotEmpty() } ?: "main" },
-            notes = r.notes.trim().ifEmpty { "Release $version" }
+            notes = r.notes.trim().ifEmpty { auto },
+            autoNotes = auto,
+            commitCount = r.commits.size,
+            listedCount = Changelog.listed(r.commits)
         )
     }
 
@@ -98,14 +110,38 @@ object Releaser {
     }
 
     suspend fun updateBundle(token: String, p: ReleasePlan, downloadUrl: String): String? {
-        val cur = Codeberg.getFile(token, p.owner, p.repo, p.bundlePath, p.branch)
+        val edits = ArrayList<FileEdit>()
+        val bundle = Codeberg.getFile(token, p.owner, p.repo, p.bundlePath, p.branch)
             .getOrElse { return it.message ?: "Cannot read ${p.bundlePath}." }
-        val sig = cur?.let {
+        val sig = bundle?.let {
             runCatching { JSONObject(it.text).optString("signature_download_url") }.getOrDefault("")
         }.orEmpty()
-        val text = BundleJson.render(now(), p.notes, downloadUrl, sig, p.version)
-        return Codeberg.putFile(
-            token, p.owner, p.repo, p.bundlePath, p.branch, "Update ${p.bundlePath}", text, cur?.sha
-        ).exceptionOrNull()?.message
+        edits.add(
+            FileEdit(p.bundlePath, BundleJson.render(now(), p.notes, downloadUrl, sig, p.version), bundle?.sha)
+        )
+        val log = Codeberg.getFile(token, p.owner, p.repo, "CHANGELOG.md", p.branch)
+            .getOrElse { return it.message ?: "Cannot read CHANGELOG.md." }
+        if (log != null) edits.add(FileEdit("CHANGELOG.md", RepoFiles.prependChangelog(log.text, p.notes), log.sha))
+        val gradle = Codeberg.getFile(token, p.owner, p.repo, "gradle.properties", p.branch)
+            .getOrElse { return it.message ?: "Cannot read gradle.properties." }
+        val gradleText = gradle?.let { RepoFiles.gradleVersion(it.text, p.version) }
+        if (gradle != null && gradleText != null && gradleText != gradle.text) {
+            edits.add(FileEdit("gradle.properties", gradleText, gradle.sha))
+        }
+        val list = Codeberg.getFile(token, p.owner, p.repo, "patches-list.json", p.branch)
+            .getOrElse { return it.message ?: "Cannot read patches-list.json." }
+        val listText = list?.let { RepoFiles.listVersion(it.text, p.version) }
+        if (list != null && listText != null && listText != list.text) {
+            edits.add(FileEdit("patches-list.json", listText, list.sha))
+        }
+        val message = "chore: Release ${p.tag} [skip ci]\n\n${p.notes}"
+        val batch = Codeberg.changeFiles(token, p.owner, p.repo, p.branch, message, edits)
+        if (batch.isSuccess) return null
+        var failure: String? = null
+        for (e in edits) {
+            val r = Codeberg.putFile(token, p.owner, p.repo, e.path, p.branch, message, e.text, e.sha)
+            if (r.isFailure && failure == null) failure = r.exceptionOrNull()?.message ?: "Cannot update ${e.path}."
+        }
+        return failure
     }
 }

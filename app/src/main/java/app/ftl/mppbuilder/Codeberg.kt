@@ -37,6 +37,8 @@ data class CbRelease(
 
 data class CbFile(val sha: String, val text: String)
 
+class FileEdit(val path: String, val text: String, val sha: String?)
+
 private class HttpFail(val code: Int, val detail: String) : Exception("HTTP $code")
 
 private class Resp(val code: Int, val body: String)
@@ -263,6 +265,71 @@ object Codeberg {
                 "$API/repos/${enc(owner)}/${enc(repo)}/contents/${encPath(path)}",
                 token,
                 o.toString().toByteArray(Charsets.UTF_8),
+                "application/json"
+            )
+        )
+        Unit
+    }
+
+    suspend fun tagCommit(token: String, owner: String, repo: String, tag: String): Result<String?> = call {
+        val r = send("GET", "$API/repos/${enc(owner)}/${enc(repo)}/tags/${enc(tag)}", token)
+        if (r.code == 404) null else JSONObject(ok(r).body).optJSONObject("commit")?.optString("sha")
+    }
+
+    suspend fun commits(
+        token: String,
+        owner: String,
+        repo: String,
+        branch: String,
+        stopSha: String
+    ): Result<List<CbCommit>> = call {
+        val out = ArrayList<CbCommit>()
+        var page = 1
+        var done = false
+        while (!done && page <= 4) {
+            val url = "$API/repos/${enc(owner)}/${enc(repo)}/commits?sha=${enc(branch)}&limit=50&page=$page" +
+                "&stat=false&verification=false&files=false"
+            val arr = JSONArray(ok(send("GET", url, token)).body)
+            if (arr.length() == 0) break
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val sha = o.optString("sha")
+                if (stopSha.isNotEmpty() && sha == stopSha) {
+                    done = true
+                    break
+                }
+                val msg = o.optJSONObject("commit")?.optString("message").orEmpty()
+                out.add(CbCommit(sha, msg, o.optString("html_url")))
+            }
+            page++
+        }
+        out
+    }
+
+    suspend fun changeFiles(
+        token: String,
+        owner: String,
+        repo: String,
+        branch: String,
+        message: String,
+        edits: List<FileEdit>
+    ): Result<Unit> = call {
+        val files = JSONArray()
+        for (e in edits) {
+            val o = JSONObject()
+                .put("operation", if (e.sha.isNullOrEmpty()) "create" else "update")
+                .put("path", e.path)
+                .put("content", Base64.getEncoder().encodeToString(e.text.toByteArray(Charsets.UTF_8)))
+            if (!e.sha.isNullOrEmpty()) o.put("sha", e.sha)
+            files.put(o)
+        }
+        val body = JSONObject().put("branch", branch).put("message", message).put("files", files)
+        ok(
+            send(
+                "POST",
+                "$API/repos/${enc(owner)}/${enc(repo)}/contents",
+                token,
+                body.toString().toByteArray(Charsets.UTF_8),
                 "application/json"
             )
         )
