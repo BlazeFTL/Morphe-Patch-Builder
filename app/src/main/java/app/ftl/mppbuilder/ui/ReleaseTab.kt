@@ -13,6 +13,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,7 +106,9 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
                 )
                 ExpButton(onClick = goSetup) { Text("Open Setup") }
             } else {
-                ExpButton(onClick = { vm.loadReleases(true) }, enabled = !r.loading, kind = BtnKind.Outlined) { Text("Refresh") }
+                ExpButton(onClick = { vm.loadReleases(true) }, enabled = !r.loading, kind = BtnKind.Outlined) {
+                    BtnContent(Icons.Rounded.Sync, "Refresh")
+                }
             }
         }
     }
@@ -119,10 +129,10 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ExpButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Choose a file") }
+            ExpButton(onClick = { picker.launch(arrayOf("*/*")) }) { BtnContent(Icons.Rounded.FolderOpen, "Choose a file") }
             if (r.fileUri.isNotEmpty() && s.lastMpp.isNotEmpty()) {
                 ExpButton(kind = BtnKind.Outlined, onClick = { vm.editRelease { it.copy(fileUri = "", fileName = "") } }) {
-                    Text("Use last build")
+                    BtnContent(Icons.Rounded.History, "Use last build")
                 }
             }
         }
@@ -178,7 +188,9 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
             }
             Switch(checked = r.updateBundle, onCheckedChange = { v -> vm.editRelease { it.copy(updateBundle = v) } })
         }
-        ExpButton(onClick = { advanced = !advanced }, kind = BtnKind.Outlined) { Text(if (advanced) "Hide advanced" else "Advanced") }
+        ExpButton(onClick = { advanced = !advanced }, kind = BtnKind.Outlined) {
+            BtnContent(if (advanced) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (advanced) "Hide advanced" else "Advanced")
+        }
         if (advanced) {
             AutoField("Tag", r.tag, f.tag) { v -> vm.editRelease { it.copy(tag = v) } }
             AutoField("File name on the release", r.assetName, f.assetName) { v -> vm.editRelease { it.copy(assetName = v) } }
@@ -205,7 +217,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
             onClick = { confirm = true },
             enabled = canPublish,
             modifier = Modifier.fillMaxWidth().height(WideH)
-        ) { Text("Publish ${f.tag}") }
+        ) { BtnContent(Icons.Rounded.RocketLaunch, "Publish ${f.tag}") }
     }
 
     if (r.doneMsg.isNotEmpty()) {
@@ -214,7 +226,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
         )
         if (r.doneUrl.isNotEmpty()) {
             ExpButton(kind = BtnKind.Outlined, onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.doneUrl))) }) {
-                Text("Open release page")
+                BtnContent(Icons.AutoMirrored.Rounded.OpenInNew, "Open release page")
             }
         }
         if (r.bundleError.isEmpty() && r.updateBundle) {

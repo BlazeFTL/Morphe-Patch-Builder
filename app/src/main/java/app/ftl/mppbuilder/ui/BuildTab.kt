@@ -17,7 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -98,9 +100,7 @@ internal fun BuildTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goRelea
             enabled = s.ready && !s.busy,
             modifier = Modifier.fillMaxWidth().height(WideH)
         ) {
-            Icon(Icons.Filled.Build, contentDescription = null)
-            Spacer(Modifier.width(10.dp))
-            Text("Build .mpp")
+            BtnContent(Icons.Rounded.Build, "Build .mpp")
         }
     }
 
@@ -121,8 +121,10 @@ internal fun BuildTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goRelea
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { copyText(ctx, s.result) }) { Text("Copy path") }
-                    ExpButton(onClick = goRelease) { Text("Release this build") }
+                    ExpButton(kind = BtnKind.Outlined, onClick = { copyText(ctx, s.result) }) {
+                        BtnContent(Icons.Rounded.ContentCopy, "Copy path")
+                    }
+                    ExpButton(onClick = goRelease) { BtnContent(Icons.Rounded.RocketLaunch, "Release this build") }
                 }
             }
         }

@@ -17,6 +17,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,16 +40,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -56,6 +67,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -95,6 +107,7 @@ internal fun copyText(ctx: Context, text: String) {
 internal val CardShape = RoundedCornerShape(28.dp)
 internal val WideH = 40.dp
 internal val BtnPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
+internal val BtnPaddingTight = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
 
 @Composable
 internal fun AppCard(
@@ -128,16 +141,17 @@ internal fun softColors(): TextFieldColors {
 }
 
 internal fun iconFor(title: String): ImageVector = when {
-    title.endsWith("log") -> Icons.Filled.Info
-    title == "Engine" -> Icons.Filled.Settings
-    title == "Codeberg" -> Icons.Filled.Person
-    title == "Folders" -> Icons.Filled.Home
-    title == "GitHub Packages" -> Icons.Filled.Lock
-    title == "Where it goes" -> Icons.Filled.Share
-    title == "File to upload" -> Icons.Filled.Add
-    title == "Release details" -> Icons.Filled.Edit
-    title == "Auto-sync" -> Icons.Filled.Refresh
-    else -> Icons.Filled.Build
+    title.endsWith("log") -> Icons.Rounded.Description
+    title == "Engine" -> Icons.Rounded.Terminal
+    title == "Codeberg" -> Icons.Rounded.Cloud
+    title == "Folders" -> Icons.Rounded.Folder
+    title == "GitHub Packages" -> Icons.Rounded.Inventory2
+    title == "Where it goes" -> Icons.Rounded.CloudUpload
+    title == "File to upload" -> Icons.Rounded.UploadFile
+    title == "Release details" -> Icons.Rounded.EditNote
+    title == "Auto-sync" -> Icons.Rounded.Sync
+    title == "Add a repository" -> Icons.Rounded.CreateNewFolder
+    else -> Icons.Rounded.Build
 }
 
 @Composable
@@ -154,6 +168,51 @@ internal fun IconBadge(
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.55f))
     }
+}
+
+@Composable
+internal fun PageHeader(title: String, subtitle: String, onBack: (() -> Unit)? = null) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(cs.background)
+            .statusBarsPadding()
+            .padding(start = if (onBack == null) 20.dp else 8.dp, end = 20.dp, top = 6.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = cs.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.titleSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+internal fun BtnContent(icon: ImageVector?, text: String) {
+    if (icon != null) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+    }
+    Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -263,10 +322,11 @@ internal fun ExpButton(
 @Composable
 internal fun CheckRow(label: String, ok: Boolean, action: String, onAction: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .size(12.dp)
-                .background(if (ok) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error, CircleShape)
+        Icon(
+            if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Error,
+            contentDescription = null,
+            tint = if (ok) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(22.dp)
         )
         Spacer(Modifier.width(12.dp))
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -295,7 +355,9 @@ internal fun PathField(
         shape = RoundedCornerShape(16.dp),
         colors = softColors(),
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-        trailingIcon = if (onBrowse == null) null else ({ TextButton(onClick = onBrowse) { Text("Browse") } })
+        trailingIcon = if (onBrowse == null) null else ({
+            IconButton(onClick = onBrowse) { Icon(Icons.Rounded.FolderOpen, contentDescription = "Browse") }
+        })
     )
 }
 
@@ -311,7 +373,14 @@ internal fun SecretField(label: String, value: String, onValue: (String) -> Unit
         shape = RoundedCornerShape(16.dp),
         colors = softColors(),
         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
-        trailingIcon = { TextButton(onClick = { show = !show }) { Text(if (show) "Hide" else "Show") } }
+        trailingIcon = {
+            IconButton(onClick = { show = !show }) {
+                Icon(
+                    if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                    contentDescription = if (show) "Hide" else "Show"
+                )
+            }
+        }
     )
 }
 
@@ -366,46 +435,119 @@ internal fun BusyCard(title: String, elapsed: Long, onCancel: (() -> Unit)?) {
 
 @Composable
 internal fun ErrorCard(text: String) {
-    AppCard(container = MaterialTheme.colorScheme.errorContainer, outlined = false) {
-        Text(
-            text.ifBlank { "Failed." },
+    val cs = MaterialTheme.colorScheme
+    AppCard(container = cs.errorContainer, outlined = false) {
+        Row(
             Modifier.padding(16.dp),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onErrorContainer
-        )
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(Icons.Rounded.Error, contentDescription = null, tint = cs.onErrorContainer)
+            Text(
+                text.ifBlank { "Failed." },
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyLarge,
+                color = cs.onErrorContainer
+            )
+        }
     }
 }
 
 @Composable
 internal fun NoteCard(text: String) {
-    AppCard(container = MaterialTheme.colorScheme.tertiaryContainer, outlined = false) {
-        Text(
-            text,
+    val cs = MaterialTheme.colorScheme
+    AppCard(container = cs.tertiaryContainer, outlined = false) {
+        Row(
             Modifier.padding(16.dp),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onTertiaryContainer
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = cs.onTertiaryContainer)
+            Text(
+                text,
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.titleMedium,
+                color = cs.onTertiaryContainer
+            )
+        }
     }
 }
 
 @Composable
-internal fun LogCard(title: String, log: String, ctx: Context) {
+private fun LogBody(log: String, ctx: Context) {
     val logScroll = rememberScrollState()
     LaunchedEffect(log) { logScroll.scrollTo(logScroll.maxValue) }
-    SectionCard(title) {
-        Text(
-            log,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 11.sp,
-            lineHeight = 15.sp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 320.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(18.dp))
-                .verticalScroll(logScroll)
-                .padding(12.dp)
-        )
-        ExpButton(onClick = { copyText(ctx, log) }, kind = BtnKind.Outlined) { Text("Copy log") }
+    Text(
+        log,
+        fontFamily = FontFamily.Monospace,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 320.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(18.dp))
+            .verticalScroll(logScroll)
+            .padding(12.dp)
+    )
+    ExpButton(
+        onClick = { copyText(ctx, log) },
+        kind = BtnKind.Outlined,
+        modifier = Modifier.fillMaxWidth().height(WideH)
+    ) { BtnContent(Icons.Rounded.ContentCopy, "Copy log") }
+}
+
+@Composable
+internal fun LogCard(title: String, log: String, ctx: Context) {
+    SectionCard(title) { LogBody(log, ctx) }
+}
+
+@Composable
+internal fun CollapsibleLogCard(title: String, log: String, ctx: Context, open: Boolean, onToggle: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val rotation by animateFloatAsState(
+        targetValue = if (open) 180f else 0f,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = 400f),
+        label = "logChevron"
+    )
+    val lines = remember(log) { log.count { it == '\n' } + 1 }
+    AppCard {
+        Column(Modifier.animateContentSize()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                IconBadge(
+                    iconFor(title),
+                    container = cs.secondaryContainer,
+                    tint = cs.onSecondaryContainer,
+                    size = 34.dp
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (open) "Tap to hide" else "$lines ${if (lines == 1) "line" else "lines"} · tap to show",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+                Icon(
+                    Icons.Rounded.ExpandMore,
+                    contentDescription = if (open) "Hide log" else "Show log",
+                    tint = cs.onSurfaceVariant,
+                    modifier = Modifier.graphicsLayer { rotationZ = rotation }
+                )
+            }
+            if (open) {
+                Column(
+                    Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) { LogBody(log, ctx) }
+            }
+        }
     }
 }
 

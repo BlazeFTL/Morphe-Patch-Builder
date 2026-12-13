@@ -29,23 +29,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -59,7 +56,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,8 +73,10 @@ import app.ftl.mppbuilder.UI_SCALE_RANGE
 import kotlin.math.roundToInt
 
 private val PRESETS: List<Int> = listOf(
-    0xFF1A73E8, 0xFF5B5BD6, 0xFF8E44AD, 0xFFD81B60, 0xFFD93025,
-    0xFFF57C00, 0xFFF9AB00, 0xFF1E8E3E, 0xFF00897B, 0xFF607D8B
+    0xFF1A73E8, 0xFF0288D1, 0xFF00ACC1, 0xFF00897B, 0xFF00C853,
+    0xFF1E8E3E, 0xFF76B900, 0xFFF9AB00, 0xFFF57C00, 0xFFFF5722,
+    0xFFD93025, 0xFFD81B60, 0xFFE040FB, 0xFF8E44AD, 0xFF651FFF,
+    0xFF3D5AFE, 0xFF5B5BD6, 0xFF795548, 0xFF607D8B
 ).map { it.toInt() }
 
 private fun parseHex(raw: String): Int? {
@@ -92,28 +90,12 @@ private fun parseHex(raw: String): Int? {
 internal fun ThemeScreen(t: ThemeSettings, vm: ThemeViewModel, onBack: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val sysFont = LocalContext.current.resources.configuration.fontScale
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var customDialog by remember { mutableStateOf(false) }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier.fillMaxSize(),
         containerColor = cs.background,
-        topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text("Theme", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                subtitle = { Text("Colors, layout and size", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = cs.background,
-                    scrolledContainerColor = cs.surfaceContainer
-                ),
-                scrollBehavior = scrollBehavior
-            )
-        }
+        topBar = { PageHeader("Theme", "Colors, layout and size", onBack) }
     ) { inner ->
         Column(
             Modifier
@@ -178,7 +160,7 @@ internal fun ThemeScreen(t: ThemeSettings, vm: ThemeViewModel, onBack: () -> Uni
                             Swatch(
                                 brush = SolidColor(cs.surfaceContainerHighest),
                                 selected = false,
-                                icon = Icons.Filled.Add
+                                icon = Icons.Rounded.Add
                             ) { customDialog = true }
                         }
                     }
@@ -237,7 +219,11 @@ internal fun ThemeScreen(t: ThemeSettings, vm: ThemeViewModel, onBack: () -> Uni
                 )
             }
 
-            ExpButton(kind = BtnKind.Outlined, onClick = vm::reset) { Text("Reset theme") }
+            ExpButton(
+                kind = BtnKind.Outlined,
+                onClick = vm::reset,
+                modifier = Modifier.fillMaxWidth().height(WideH)
+            ) { BtnContent(Icons.Rounded.RestartAlt, "Reset theme") }
             Spacer(Modifier.navigationBarsPadding().height(16.dp))
         }
     }
@@ -411,7 +397,7 @@ private fun Swatch(
         contentAlignment = Alignment.Center
     ) {
         if (selected) {
-            Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
         } else if (icon != null) {
             Icon(
                 icon,

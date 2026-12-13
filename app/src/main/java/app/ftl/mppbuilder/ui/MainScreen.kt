@@ -34,14 +34,17 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.RocketLaunch
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
@@ -50,7 +53,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,7 +65,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,7 +79,8 @@ import app.ftl.mppbuilder.ThemeViewModel
 import app.ftl.mppbuilder.UiState
 
 private val TITLES = listOf("Repository", "Build", "Release", "Setup")
-private val ICONS = listOf(Icons.Filled.Home, Icons.Filled.Build, Icons.Filled.Share, Icons.Filled.Settings)
+private val ICONS_ON = listOf(Icons.Rounded.Home, Icons.Rounded.Build, Icons.Rounded.RocketLaunch, Icons.Rounded.Settings)
+private val ICONS_OFF = listOf(Icons.Outlined.Home, Icons.Outlined.Build, Icons.Outlined.RocketLaunch, Icons.Outlined.Settings)
 
 @Composable
 fun MainScreen(vm: MainViewModel, themeVm: ThemeViewModel) {
@@ -153,26 +155,11 @@ private fun MainBody(
     snack: SnackbarHostState
 ) {
     val cs = MaterialTheme.colorScheme
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    LaunchedEffect(tab) {
-        scrollBehavior.state.heightOffset = 0f
-        scrollBehavior.state.contentOffset = 0f
-    }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier.fillMaxSize(),
         containerColor = cs.background,
-        topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text(TITLES[tab], maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                subtitle = { Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = cs.background,
-                    scrolledContainerColor = cs.surfaceContainer
-                ),
-                scrollBehavior = scrollBehavior
-            )
-        },
+        topBar = { PageHeader(TITLES[tab], sub) },
         bottomBar = { BottomNav(tab, th.bar, onTab) },
         snackbarHost = { SnackbarHost(snack) }
     ) { inner ->
@@ -210,7 +197,7 @@ private fun BottomNav(tab: Int, style: BarStyle, onTab: (Int) -> Unit) {
                 ShortNavigationBarItem(
                     selected = tab == i,
                     onClick = { onTab(i) },
-                    icon = { Icon(ICONS[i], contentDescription = null) },
+                    icon = { Icon(if (tab == i) ICONS_ON[i] else ICONS_OFF[i], contentDescription = null) },
                     label = { Text(title) }
                 )
             }
@@ -221,18 +208,18 @@ private fun BottomNav(tab: Int, style: BarStyle, onTab: (Int) -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 360.dp),
+                modifier = Modifier.fillMaxWidth(0.8f).widthIn(max = 300.dp),
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 6.dp
             ) {
                 Row(
-                    Modifier.padding(6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    Modifier.padding(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TITLES.forEachIndexed { i, title ->
-                        NavPill(ICONS[i], title, tab == i, Modifier.weight(1f)) { onTab(i) }
+                        NavPill(if (tab == i) ICONS_ON[i] else ICONS_OFF[i], title, tab == i, Modifier.weight(1f)) { onTab(i) }
                     }
                 }
             }
@@ -253,7 +240,7 @@ private fun NavPill(icon: ImageVector, label: String, selected: Boolean, modifie
             .clip(RoundedCornerShape(22.dp))
             .background(bg)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = 2.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {

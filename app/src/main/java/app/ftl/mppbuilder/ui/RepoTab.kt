@@ -25,12 +25,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -67,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -98,6 +106,7 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
     val ctx = LocalContext.current
     var dlg by remember { mutableStateOf<Dlg?>(null) }
     var showLog by remember { mutableStateOf(false) }
+    LaunchedEffect(s.gitError) { if (s.gitError.isNotEmpty()) showLog = true }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let { PathUtil.treeToPath(it) }?.let(vm::addFolder)
     }
@@ -114,20 +123,20 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            ExpButton(kind = BtnKind.Filled, 
+            ExpButton(kind = BtnKind.Filled,
                 onClick = { dlg = Dlg.Picker },
                 enabled = idle,
                 modifier = Modifier.fillMaxWidth().height(WideH)
-            ) { Text("Download from Codeberg") }
+            ) { BtnContent(Icons.Rounded.CloudDownload, "Download from Codeberg") }
             ExpButton(
                 onClick = { dlg = Dlg.CloneUrl },
                 enabled = idle,
                 modifier = Modifier.fillMaxWidth().height(WideH)
-            ) { Text("Download from a link") }
-            ExpButton(kind = BtnKind.Outlined, 
+            ) { BtnContent(Icons.Rounded.Link, "Download from a link") }
+            ExpButton(kind = BtnKind.Outlined,
                 onClick = { folderPicker.launch(null) },
                 modifier = Modifier.fillMaxWidth().height(WideH)
-            ) { Text("Use a folder on this phone") }
+            ) { BtnContent(Icons.Rounded.FolderOpen, "Use a folder on this phone") }
             if (!s.ready) {
                 Text(
                     "Finish Engine setup in the Setup tab to enable cloning.",
@@ -201,11 +210,11 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        ExpButton(kind = BtnKind.Filled, 
+                        ExpButton(kind = BtnKind.Filled,
                             onClick = { dlg = Dlg.Link },
                             enabled = idle,
                             modifier = Modifier.fillMaxWidth().height(WideH)
-                        ) { Text("Link to a repository") }
+                        ) { BtnContent(Icons.Rounded.Link, "Link to a repository") }
                     }
                     else -> {
                         LocalOnlyRow(repo.localOnly, idle) { vm.setLocalOnly(it) }
@@ -238,10 +247,7 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
         if (s.gitError.isNotEmpty()) ErrorCard(s.gitError)
 
         if (s.gitLog.isNotBlank()) {
-            TextButton(onClick = { showLog = !showLog }) {
-                Text(if (showLog || s.gitError.isNotEmpty()) "Hide log" else "Show log")
-            }
-            if (showLog || s.gitError.isNotEmpty()) LogCard("Git log", s.gitLog, ctx)
+            CollapsibleLogCard("Git log", s.gitLog, ctx, showLog) { showLog = !showLog }
         }
     }
 
@@ -345,7 +351,7 @@ private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onUpload: () 
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 240.dp)
             )
-            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+            Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
             g.branches.forEach { b ->
@@ -353,7 +359,7 @@ private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onUpload: () 
                 DropdownMenuItem(
                     text = { Text(b) },
                     leadingIcon = {
-                        if (current) Icon(Icons.Filled.Check, contentDescription = null) else Spacer(Modifier.size(24.dp))
+                        if (current) Icon(Icons.Rounded.Check, contentDescription = null) else Spacer(Modifier.size(24.dp))
                     },
                     trailingIcon = if (b in g.local) null else ({ Text("not downloaded", style = MaterialTheme.typography.labelSmall) }),
                     onClick = {
@@ -403,44 +409,82 @@ private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onUpload: () 
             onClick = vm::gitSync,
             enabled = idle,
             kind = BtnKind.Tonal,
-            modifier = Modifier.weight(1f)
-        ) {
-            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Get latest", maxLines = 1)
-        }
+            modifier = Modifier.weight(1f).height(WideH)
+        ) { BtnContent(Icons.Rounded.CloudDownload, "Get latest") }
         ExpButton(
             onClick = onUpload,
             enabled = canUpload,
             kind = BtnKind.Filled,
-            modifier = Modifier.weight(1f)
-        ) { Text("Upload", maxLines = 1) }
+            modifier = Modifier.weight(1f).height(WideH)
+        ) { BtnContent(Icons.Rounded.CloudUpload, "Upload") }
     }
-    Text(
-        "Get latest downloads newer commits from $host. It stops without changing anything if you have edited files here.",
-        style = MaterialTheme.typography.bodySmall,
-        color = cs.onSurfaceVariant
-    )
-    Text(
-        if (g.dirty) {
-            "Upload saves ${g.changeTotal} ${plural(g.changeTotal, "file", "files")} as a new commit on ${g.branch} and sends it to $host."
-        } else {
-            "Upload sends ${g.ahead} saved ${plural(g.ahead, "commit", "commits")} to $host."
-        },
-        style = MaterialTheme.typography.bodySmall,
-        color = cs.onSurfaceVariant
-    )
-    if (g.dirty || g.ahead > 0 || g.behind > 0) {
-        ExpButton(
-            onClick = onReplace,
-            enabled = idle && g.upstream.isNotEmpty(),
-            kind = BtnKind.Danger
-        ) { Text("Replace my files with $host's") }
-        Text(
-            "Makes this folder identical to ${g.branch} on $host. Your edits here are lost.",
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(cs.surfaceContainerLowest, RoundedCornerShape(20.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        InfoRow(
+            icon = Icons.Rounded.CloudDownload,
+            title = "Get latest",
+            body = "Downloads newer commits from $host. Stops without changing anything if you have edited files here."
         )
+        InfoRow(
+            icon = Icons.Rounded.CloudUpload,
+            title = "Upload",
+            body = if (g.dirty) {
+                "Saves ${g.changeTotal} ${plural(g.changeTotal, "file", "files")} as a new commit on ${g.branch} and sends it to $host."
+            } else {
+                "Sends ${g.ahead} saved ${plural(g.ahead, "commit", "commits")} to $host."
+            }
+        )
+    }
+
+    if (g.dirty || g.ahead > 0 || g.behind > 0) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(cs.errorContainer.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            InfoRow(
+                icon = Icons.Rounded.Warning,
+                title = "Start over from $host",
+                body = "Makes this folder identical to ${g.branch} on $host. Your edits here are lost.",
+                container = cs.errorContainer,
+                tint = cs.onErrorContainer
+            )
+            ExpButton(
+                onClick = onReplace,
+                enabled = idle && g.upstream.isNotEmpty(),
+                kind = BtnKind.Danger,
+                modifier = Modifier.fillMaxWidth().height(WideH)
+            ) { BtnContent(Icons.Rounded.RestartAlt, "Replace my files with $host's") }
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(
+    icon: ImageVector,
+    title: String,
+    body: String,
+    container: Color = MaterialTheme.colorScheme.secondaryContainer,
+    tint: Color = MaterialTheme.colorScheme.onSecondaryContainer
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+        IconBadge(icon, container = container, tint = tint, size = 34.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge)
+            Text(
+                body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -451,34 +495,6 @@ private fun Legend(word: String, meaning: String) {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-}
-
-@Composable
-private fun ActionBlock(title: String, caption: String, enabled: Boolean, kind: Int, onClick: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ExpButton(
-            onClick = onClick,
-            enabled = enabled,
-            kind = when (kind) {
-                1 -> BtnKind.Filled
-                0 -> BtnKind.Tonal
-                else -> BtnKind.Danger
-            },
-            modifier = Modifier.fillMaxWidth().height(WideH)
-        ) {
-            if (kind == 0) {
-                Icon(Icons.Filled.Refresh, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(title)
-        }
-        Text(
-            caption,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 8.dp)
-        )
-    }
 }
 
 @Composable
@@ -594,12 +610,24 @@ private fun AddMenu(onCodeberg: () -> Unit, onUrl: () -> Unit, onFolder: () -> U
         AssistChip(
             onClick = { open = true },
             label = { Text("Add") },
-            leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
+            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
         )
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            DropdownMenuItem(text = { Text("Download from Codeberg") }, onClick = { open = false; onCodeberg() })
-            DropdownMenuItem(text = { Text("Download from a link") }, onClick = { open = false; onUrl() })
-            DropdownMenuItem(text = { Text("Use a folder on this phone") }, onClick = { open = false; onFolder() })
+            DropdownMenuItem(
+                text = { Text("Download from Codeberg") },
+                leadingIcon = { Icon(Icons.Rounded.CloudDownload, contentDescription = null) },
+                onClick = { open = false; onCodeberg() }
+            )
+            DropdownMenuItem(
+                text = { Text("Download from a link") },
+                leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
+                onClick = { open = false; onUrl() }
+            )
+            DropdownMenuItem(
+                text = { Text("Use a folder on this phone") },
+                leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+                onClick = { open = false; onFolder() }
+            )
         }
     }
 }
@@ -608,14 +636,19 @@ private fun AddMenu(onCodeberg: () -> Unit, onUrl: () -> Unit, onFolder: () -> U
 private fun RepoMenu(enabled: Boolean, remote: String, onFetch: () -> Unit, onRemove: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+        IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "More") }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
             DropdownMenuItem(
                 text = { Text("Check $remote for new commits") },
+                leadingIcon = { Icon(Icons.Rounded.Sync, contentDescription = null) },
                 enabled = enabled,
                 onClick = { open = false; onFetch() }
             )
-            DropdownMenuItem(text = { Text("Remove from this list") }, onClick = { open = false; onRemove() })
+            DropdownMenuItem(
+                text = { Text("Remove from this list") },
+                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+                onClick = { open = false; onRemove() }
+            )
         }
     }
 }
@@ -776,7 +809,7 @@ private fun CodebergSheet(s: UiState, vm: MainViewModel, onDismiss: () -> Unit) 
                             },
                             trailingContent = {
                                 if (r.isPrivate) {
-                                    Icon(Icons.Filled.Lock, contentDescription = "Private", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Lock, contentDescription = "Private", modifier = Modifier.size(18.dp))
                                 }
                             },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent)

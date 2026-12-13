@@ -9,27 +9,29 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Icon
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -48,6 +50,7 @@ private const val TERMUX_ONCE =
 @Composable
 internal fun SetupTab(s: UiState, vm: MainViewModel, onTheme: () -> Unit) {
     val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         vm.refreshEnv()
     }
@@ -56,30 +59,8 @@ internal fun SetupTab(s: UiState, vm: MainViewModel, onTheme: () -> Unit) {
     }
     val setupNow = s.kind == JobKind.SETUP
 
-    AppCard {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onTheme)
-                .padding(18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Box(Modifier.size(32.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-            Column(Modifier.weight(1f)) {
-                Text("Theme", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Mode, color, bottom bar, text and UI scaling",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+    SectionCard("Folders") {
+        PathField("Repositories folder", s.reposDir, vm::setReposDir, onBrowse = { reposPicker.launch(null) })
     }
 
     SectionCard("Engine") {
@@ -100,7 +81,7 @@ internal fun SetupTab(s: UiState, vm: MainViewModel, onTheme: () -> Unit) {
         Text(
             "One-time, paste in Termux:",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = cs.onSurfaceVariant
         )
         Text(
             TERMUX_ONCE,
@@ -108,14 +89,22 @@ internal fun SetupTab(s: UiState, vm: MainViewModel, onTheme: () -> Unit) {
             fontSize = 11.sp,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(14.dp))
+                .background(cs.surfaceContainerHighest, RoundedCornerShape(14.dp))
                 .padding(12.dp)
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ExpButton(kind = BtnKind.Outlined, onClick = { copyText(ctx, TERMUX_ONCE) }) { Text("Copy command") }
-            ExpButton(onClick = vm::startSetup, enabled = s.ready && !s.busy) {
-                Text("Install toolchain")
-            }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ExpButton(
+                kind = BtnKind.Outlined,
+                onClick = { copyText(ctx, TERMUX_ONCE) },
+                modifier = Modifier.weight(0.85f).height(WideH),
+                contentPadding = BtnPaddingTight
+            ) { BtnContent(Icons.Rounded.ContentCopy, "Copy command") }
+            ExpButton(
+                onClick = vm::startSetup,
+                enabled = s.ready && !s.busy,
+                modifier = Modifier.weight(1.15f).height(WideH),
+                contentPadding = BtnPaddingTight
+            ) { BtnContent(Icons.Rounded.Download, "Install toolchain") }
         }
     }
 
@@ -128,51 +117,85 @@ internal fun SetupTab(s: UiState, vm: MainViewModel, onTheme: () -> Unit) {
         Text(
             "Token needs repository (read and write) and user (read). Used for cloning, syncing and pushing.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = cs.onSurfaceVariant
         )
         SecretField("Access token", s.cbToken, vm::setCbToken)
         if (s.cbUser.isNotEmpty()) {
             Text(
                 "Connected as ${s.cbUser}",
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.tertiary
+                color = cs.tertiary
             )
         }
         if (s.cbError.isNotEmpty()) {
-            Text(s.cbError, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            Text(s.cbError, style = MaterialTheme.typography.bodyMedium, color = cs.error)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ExpButton(onClick = vm::connectCodeberg, enabled = s.cbToken.isNotBlank() && !s.cbBusy) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ExpButton(
+                onClick = vm::connectCodeberg,
+                enabled = s.cbToken.isNotBlank() && !s.cbBusy,
+                modifier = Modifier.weight(1f).height(WideH),
+                contentPadding = BtnPaddingTight
+            ) {
                 if (s.cbBusy) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
-                    Text(if (s.cbUser.isEmpty()) "Connect" else "Verify")
+                    BtnContent(Icons.Rounded.Verified, if (s.cbUser.isEmpty()) "Connect" else "Verify")
                 }
             }
             if (s.cbToken.isNotEmpty()) {
-                ExpButton(kind = BtnKind.Outlined, onClick = vm::disconnectCodeberg) { Text("Disconnect") }
+                ExpButton(
+                    kind = BtnKind.Outlined,
+                    onClick = vm::disconnectCodeberg,
+                    modifier = Modifier.weight(1f).height(WideH),
+                    contentPadding = BtnPaddingTight
+                ) { BtnContent(Icons.Rounded.LinkOff, "Disconnect") }
             }
-            TextButton(
-                onClick = {
-                    ctx.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse("https://codeberg.org/user/settings/applications"))
-                    )
-                }
-            ) { Text("Create token") }
         }
-    }
-
-    SectionCard("Folders") {
-        PathField("Repositories folder", s.reposDir, vm::setReposDir, onBrowse = { reposPicker.launch(null) })
+        ExpButton(
+            kind = BtnKind.Outlined,
+            onClick = {
+                ctx.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse("https://codeberg.org/user/settings/applications"))
+                )
+            },
+            modifier = Modifier.fillMaxWidth().height(WideH)
+        ) { BtnContent(Icons.Rounded.VpnKey, "Create token") }
     }
 
     SectionCard("GitHub Packages") {
         Text(
             "Morphe plugin and patcher download from GitHub Packages. Token needs read:packages.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = cs.onSurfaceVariant
         )
         PathField("GitHub username", s.user, vm::setUser, null)
         SecretField("Personal access token", s.token, vm::setToken)
+    }
+
+    AppCard {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onTheme)
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            IconBadge(Icons.Rounded.Palette, container = cs.primary, tint = cs.onPrimary, size = 40.dp)
+            Column(Modifier.weight(1f)) {
+                Text("Theme", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Mode, color, bottom bar, text and UI scaling",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = cs.onSurfaceVariant
+            )
+        }
     }
 }
