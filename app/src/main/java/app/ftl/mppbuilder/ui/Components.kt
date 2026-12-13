@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 
 package app.ftl.mppbuilder.ui
 
@@ -53,8 +53,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -90,13 +93,13 @@ internal fun copyText(ctx: Context, text: String) {
 }
 
 internal val CardShape = RoundedCornerShape(28.dp)
-internal val WideH = 46.dp
+internal val WideH = 40.dp
 internal val BtnPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
 
 @Composable
 internal fun AppCard(
     modifier: Modifier = Modifier,
-    container: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    container: Color = MaterialTheme.colorScheme.surfaceContainer,
     outlined: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -113,9 +116,9 @@ internal fun AppCard(
 internal fun softColors(): TextFieldColors {
     val cs = MaterialTheme.colorScheme
     return TextFieldDefaults.colors(
-        focusedContainerColor = cs.surfaceContainer,
-        unfocusedContainerColor = cs.surfaceContainer,
-        disabledContainerColor = cs.surfaceContainer,
+        focusedContainerColor = cs.surfaceContainerHighest,
+        unfocusedContainerColor = cs.surfaceContainerHighest,
+        disabledContainerColor = cs.surfaceContainerHighest,
         errorContainerColor = cs.errorContainer,
         focusedIndicatorColor = Color.Transparent,
         unfocusedIndicatorColor = Color.Transparent,
@@ -168,11 +171,11 @@ internal fun SectionCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
+                IconBadge(
                     icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
+                    container = MaterialTheme.colorScheme.secondaryContainer,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    size = 34.dp
                 )
                 Text(
                     title,
@@ -211,52 +214,47 @@ internal fun ExpButton(
     contentPadding: PaddingValues = BtnPadding,
     content: @Composable RowScope.() -> Unit
 ) {
-    val source = remember { MutableInteractionSource() }
-    val m = modifier.pressScale(source)
+    val shapes = ButtonDefaults.shapes()
     when (kind) {
         BtnKind.Filled -> Button(
             onClick = onClick,
-            modifier = m,
+            shapes = shapes,
+            modifier = modifier,
             enabled = enabled,
-            shape = CircleShape,
             contentPadding = contentPadding,
-            interactionSource = source,
             content = content
         )
         BtnKind.Tonal -> FilledTonalButton(
             onClick = onClick,
-            modifier = m,
+            shapes = shapes,
+            modifier = modifier,
             enabled = enabled,
-            shape = CircleShape,
             colors = ButtonDefaults.filledTonalButtonColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
             ),
             contentPadding = contentPadding,
-            interactionSource = source,
             content = content
         )
         BtnKind.Outlined -> OutlinedButton(
             onClick = onClick,
-            modifier = m,
+            shapes = shapes,
+            modifier = modifier,
             enabled = enabled,
-            shape = CircleShape,
             contentPadding = contentPadding,
-            interactionSource = source,
             content = content
         )
         BtnKind.Danger -> OutlinedButton(
             onClick = onClick,
-            modifier = m,
+            shapes = shapes,
+            modifier = modifier,
             enabled = enabled,
-            shape = CircleShape,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             border = BorderStroke(
                 1.dp,
                 MaterialTheme.colorScheme.error.copy(alpha = if (enabled) 1f else 0.38f)
             ),
             contentPadding = contentPadding,
-            interactionSource = source,
             content = content
         )
     }
@@ -330,30 +328,38 @@ internal fun Pill(text: String, container: Color, content: Color) {
 
 @Composable
 internal fun BusyCard(title: String, elapsed: Long, onCancel: (() -> Unit)?) {
-    AppCard(container = MaterialTheme.colorScheme.primaryContainer, outlined = false) {
-        Row(
-            Modifier.padding(16.dp).fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            ExpressiveLoader(Modifier.size(36.dp), MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                if (elapsed >= 0) {
+    val cs = MaterialTheme.colorScheme
+    AppCard(container = cs.primaryContainer, outlined = false) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                LoadingIndicator(color = cs.primary)
+                Column(Modifier.weight(1f)) {
                     Text(
-                        "%d:%02d".format(elapsed / 60, elapsed % 60),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cs.onPrimaryContainer
                     )
+                    if (elapsed >= 0) {
+                        Text(
+                            "%d:%02d".format(elapsed / 60, elapsed % 60),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onPrimaryContainer
+                        )
+                    }
+                }
+                if (onCancel != null) {
+                    ExpButton(onClick = onCancel, kind = BtnKind.Outlined) { Text("Cancel") }
                 }
             }
-            if (onCancel != null) {
-                ExpButton(onClick = onCancel, kind = BtnKind.Outlined) { Text("Cancel") }
-            }
+            LinearWavyProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = cs.primary,
+                trackColor = cs.primary.copy(alpha = 0.22f)
+            )
         }
     }
 }
@@ -395,7 +401,7 @@ internal fun LogCard(title: String, log: String, ctx: Context) {
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 320.dp)
-                .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(18.dp))
                 .verticalScroll(logScroll)
                 .padding(12.dp)
         )

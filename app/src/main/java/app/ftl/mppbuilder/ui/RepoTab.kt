@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 
 package app.ftl.mppbuilder.ui
 
@@ -44,7 +44,8 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -185,7 +186,7 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                 when {
                     g == null -> {
                         if (s.gitRunning) {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
                         } else {
                             Text(
                                 if (s.ready) "Reading status" else "Waiting for Termux. Finish Engine setup.",
@@ -346,7 +347,7 @@ private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onUpload: () 
             )
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
             g.branches.forEach { b ->
                 val current = b == g.branch
                 DropdownMenuItem(
@@ -380,7 +381,7 @@ private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onUpload: () 
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(cs.surfaceContainer, RoundedCornerShape(20.dp))
+                .background(cs.surfaceContainerHighest, RoundedCornerShape(20.dp))
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -396,31 +397,49 @@ private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onUpload: () 
         }
     }
 
-    ActionBlock(
-        title = "Get latest from $host",
-        caption = "Downloads newer commits from $host. Stops without changing anything if you have edited files here.",
-        enabled = idle,
-        kind = 0,
-        onClick = vm::gitSync
+    val canUpload = idle && (g.dirty || g.ahead > 0)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ExpButton(
+            onClick = vm::gitSync,
+            enabled = idle,
+            kind = BtnKind.Tonal,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Get latest", maxLines = 1)
+        }
+        ExpButton(
+            onClick = onUpload,
+            enabled = canUpload,
+            kind = BtnKind.Filled,
+            modifier = Modifier.weight(1f)
+        ) { Text("Upload", maxLines = 1) }
+    }
+    Text(
+        "Get latest downloads newer commits from $host. It stops without changing anything if you have edited files here.",
+        style = MaterialTheme.typography.bodySmall,
+        color = cs.onSurfaceVariant
     )
-    ActionBlock(
-        title = "Upload my changes to $host",
-        caption = if (g.dirty) {
-            "Saves ${g.changeTotal} ${plural(g.changeTotal, "file", "files")} as a new commit on ${g.branch} and uploads it to $host."
+    Text(
+        if (g.dirty) {
+            "Upload saves ${g.changeTotal} ${plural(g.changeTotal, "file", "files")} as a new commit on ${g.branch} and sends it to $host."
         } else {
-            "Uploads ${g.ahead} saved ${plural(g.ahead, "commit", "commits")} to $host."
+            "Upload sends ${g.ahead} saved ${plural(g.ahead, "commit", "commits")} to $host."
         },
-        enabled = idle && (g.dirty || g.ahead > 0),
-        kind = 1,
-        onClick = onUpload
+        style = MaterialTheme.typography.bodySmall,
+        color = cs.onSurfaceVariant
     )
     if (g.dirty || g.ahead > 0 || g.behind > 0) {
-        ActionBlock(
-            title = "Replace my files with $host's",
-            caption = "Makes this folder identical to ${g.branch} on $host. Your edits here are lost.",
+        ExpButton(
+            onClick = onReplace,
             enabled = idle && g.upstream.isNotEmpty(),
-            kind = 2,
-            onClick = onReplace
+            kind = BtnKind.Danger
+        ) { Text("Replace my files with $host's") }
+        Text(
+            "Makes this folder identical to ${g.branch} on $host. Your edits here are lost.",
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant
         )
     }
 }
@@ -536,7 +555,7 @@ private fun AutoSyncCard(s: UiState, repo: RepoEntry, g: GitInfo, vm: MainViewMo
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (s.gitRunning && s.gitLabel.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (s.gitRunning && s.gitLabel.isEmpty()) LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -577,7 +596,7 @@ private fun AddMenu(onCodeberg: () -> Unit, onUrl: () -> Unit, onFolder: () -> U
             label = { Text("Add") },
             leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
             DropdownMenuItem(text = { Text("Download from Codeberg") }, onClick = { open = false; onCodeberg() })
             DropdownMenuItem(text = { Text("Download from a link") }, onClick = { open = false; onUrl() })
             DropdownMenuItem(text = { Text("Use a folder on this phone") }, onClick = { open = false; onFolder() })
@@ -590,7 +609,7 @@ private fun RepoMenu(enabled: Boolean, remote: String, onFetch: () -> Unit, onRe
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
             DropdownMenuItem(
                 text = { Text("Check $remote for new commits") },
                 enabled = enabled,
@@ -612,7 +631,7 @@ private fun UrlDialog(
     var url by remember { mutableStateOf(initial) }
     var branch by remember { mutableStateOf("") }
     AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -636,7 +655,7 @@ private fun UploadDialog(g: GitInfo, onDismiss: () -> Unit, onConfirm: (String) 
     val cs = MaterialTheme.colorScheme
     val deletes = g.changes.filter { it.code == "D" }
     AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         onDismissRequest = onDismiss,
         title = { Text("Upload my changes?") },
         text = {
@@ -692,7 +711,7 @@ private fun UploadDialog(g: GitInfo, onDismiss: () -> Unit, onConfirm: (String) 
 @Composable
 private fun ConfirmDialog(title: String, body: String, confirm: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(body) },
@@ -728,7 +747,7 @@ private fun CodebergSheet(s: UiState, vm: MainViewModel, onDismiss: () -> Unit) 
                 )
             } else {
                 PathField("Search", q, { q = it }, null)
-                if (s.cbBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (s.cbBusy) LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
                 if (s.cbError.isNotEmpty()) {
                     Text(s.cbError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = vm::loadCbRepos) { Text("Retry") }

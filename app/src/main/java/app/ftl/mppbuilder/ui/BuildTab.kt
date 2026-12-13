@@ -100,7 +100,7 @@ internal fun BuildTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goRelea
         ) {
             Icon(Icons.Filled.Build, contentDescription = null)
             Spacer(Modifier.width(10.dp))
-            Text("Build .mpp", style = MaterialTheme.typography.titleMedium)
+            Text("Build .mpp")
         }
     }
 

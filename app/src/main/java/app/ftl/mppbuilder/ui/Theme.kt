@@ -5,7 +5,9 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -107,15 +109,14 @@ internal fun makeScheme(seed: Color, style: ColorStyle, dark: Boolean, black: Bo
         ColorStyle.Mono -> 0f
     }
     val mono = style == ColorStyle.Mono
-    val vivid = style == ColorStyle.Vivid
     val sp = (hsl.s * mult).coerceIn(0f, 1f)
-    val sn = if (mono) 0f else 0.05f
-    val sv = if (mono) 0f else 0.08f
-    val ss = sp * 0.3f
-    val st = if (mono) 0.12f else 0.55f
+    val sn = if (mono) 0f else (0.30f * sp).coerceAtMost(0.28f)
+    val sv = if (mono) 0f else (0.42f * sp).coerceAtMost(0.36f)
+    val ss = sp * 0.35f
+    val st = if (mono) 0.1f else 0.55f
 
     fun p(tone: Float) = toneColor(h, sp, tone)
-    fun pc(tone: Float) = toneColor(h, sp * 0.85f, tone)
+    fun pc(tone: Float) = toneColor(h, sp * 0.9f, tone)
     fun sec(tone: Float) = toneColor(h, ss, tone)
     fun ter(tone: Float) = toneColor(TEAL_HUE, st, tone)
     fun n(tone: Float) = toneColor(h, sn, tone)
@@ -123,30 +124,30 @@ internal fun makeScheme(seed: Color, style: ColorStyle, dark: Boolean, black: Bo
 
     if (!dark) {
         return lightColorScheme(
-            primary = p(if (vivid) 50f else 40f),
+            primary = p(40f),
             onPrimary = Color.White,
             primaryContainer = pc(90f),
-            onPrimaryContainer = pc(15f),
+            onPrimaryContainer = pc(10f),
             inversePrimary = p(80f),
             secondary = sec(40f),
             onSecondary = Color.White,
             secondaryContainer = sec(90f),
-            onSecondaryContainer = sec(15f),
+            onSecondaryContainer = sec(10f),
             tertiary = ter(38f),
             onTertiary = Color.White,
             tertiaryContainer = ter(90f),
-            onTertiaryContainer = ter(15f),
+            onTertiaryContainer = ter(10f),
             error = Color(0xFFBA1A1A),
             onError = Color.White,
             errorContainer = Color(0xFFFFDAD6),
             onErrorContainer = Color(0xFF410002),
-            background = n(93.5f),
+            background = n(98f),
             onBackground = n(10f),
-            surface = n(93.5f),
+            surface = n(98f),
             onSurface = n(10f),
             surfaceVariant = nv(90f),
             onSurfaceVariant = nv(30f),
-            surfaceTint = p(if (vivid) 50f else 40f),
+            surfaceTint = p(40f),
             inverseSurface = n(20f),
             inverseOnSurface = n(95f),
             outline = nv(50f),
@@ -154,18 +155,18 @@ internal fun makeScheme(seed: Color, style: ColorStyle, dark: Boolean, black: Bo
             scrim = Color.Black,
             surfaceBright = n(98f),
             surfaceDim = n(87f),
-            surfaceContainerLowest = n(99f),
-            surfaceContainerLow = n(96.5f),
-            surfaceContainer = n(92.5f),
-            surfaceContainerHigh = n(90.5f),
-            surfaceContainerHighest = n(88.5f)
+            surfaceContainerLowest = Color.White,
+            surfaceContainerLow = n(96f),
+            surfaceContainer = n(94f),
+            surfaceContainerHigh = n(92f),
+            surfaceContainerHighest = n(90f)
         )
     }
 
     val bg = if (black) Color.Black else n(6f)
     return darkColorScheme(
-        primary = p(if (vivid) 66f else 80f),
-        onPrimary = p(if (vivid) 10f else 20f),
+        primary = p(80f),
+        onPrimary = p(20f),
         primaryContainer = pc(30f),
         onPrimaryContainer = pc(90f),
         inversePrimary = p(40f),
@@ -187,7 +188,7 @@ internal fun makeScheme(seed: Color, style: ColorStyle, dark: Boolean, black: Bo
         onSurface = n(90f),
         surfaceVariant = nv(30f),
         onSurfaceVariant = nv(80f),
-        surfaceTint = p(if (vivid) 66f else 80f),
+        surfaceTint = p(80f),
         inverseSurface = n(90f),
         inverseOnSurface = n(20f),
         outline = nv(60f),
@@ -195,11 +196,11 @@ internal fun makeScheme(seed: Color, style: ColorStyle, dark: Boolean, black: Bo
         scrim = Color.Black,
         surfaceBright = n(24f),
         surfaceDim = bg,
-        surfaceContainerLowest = if (black) n(8f) else n(12f),
-        surfaceContainerLow = if (black) n(4f) else n(9f),
-        surfaceContainer = if (black) n(13f) else n(17f),
-        surfaceContainerHigh = if (black) n(16f) else n(20f),
-        surfaceContainerHighest = if (black) n(20f) else n(24f)
+        surfaceContainerLowest = if (black) Color.Black else n(4f),
+        surfaceContainerLow = if (black) n(5f) else n(10f),
+        surfaceContainer = if (black) n(8f) else n(12f),
+        surfaceContainerHigh = if (black) n(12f) else n(17f),
+        surfaceContainerHighest = if (black) n(16f) else n(22f)
     )
 }
 
@@ -220,8 +221,9 @@ private val AppShapes = Shapes(
 
 private val BaseType = Typography()
 private val AppType = BaseType.copy(
-    headlineMedium = BaseType.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-    headlineSmall = BaseType.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+    headlineLarge = BaseType.headlineLarge.copy(fontWeight = FontWeight.Bold),
+    headlineMedium = BaseType.headlineMedium.copy(fontWeight = FontWeight.Bold),
+    headlineSmall = BaseType.headlineSmall.copy(fontWeight = FontWeight.Bold),
     titleLarge = BaseType.titleLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 20.sp),
     titleMedium = BaseType.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
     titleSmall = BaseType.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -235,6 +237,7 @@ fun resolveDark(t: ThemeSettings): Boolean = when (t.mode) {
     ThemeMode.Dark -> true
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppTheme(t: ThemeSettings, content: @Composable () -> Unit) {
     val ctx = LocalContext.current
@@ -249,8 +252,9 @@ fun AppTheme(t: ThemeSettings, content: @Composable () -> Unit) {
         )
     }
     CompositionLocalProvider(LocalDensity provides density) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = scheme,
+            motionScheme = MotionScheme.expressive(),
             shapes = AppShapes,
             typography = AppType,
             content = content

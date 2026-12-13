@@ -205,7 +205,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
             onClick = { confirm = true },
             enabled = canPublish,
             modifier = Modifier.fillMaxWidth().height(WideH)
-        ) { Text("Publish ${f.tag}", style = MaterialTheme.typography.titleMedium) }
+        ) { Text("Publish ${f.tag}") }
     }
 
     if (r.doneMsg.isNotEmpty()) {
@@ -233,7 +233,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
 
     if (confirm) {
         AlertDialog(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             onDismissRequest = { confirm = false },
             title = { Text("Publish ${f.tag}?") },
             text = {
