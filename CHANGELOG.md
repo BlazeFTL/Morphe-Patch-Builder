@@ -1,0 +1,25 @@
+## 0.5.0 (2026-12-14)
+
+### Other Changes
+
+* Upload 13 file(s) ([3daa861](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/3daa8619288a0b01292c6d4185b9de543a25d250))
+* Upload 1 file(s) ([8bb7c2c](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/8bb7c2c810308a10c80ffc2662b773339b17e3d0))
+* Upload 7 file(s) ([f0d2773](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/f0d2773a8f4b23dcc18dad63674dc67af16ee6a6))
+* Upload 9 file(s) ([a1f40a9](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/a1f40a9529f6b6a9afbf5e9b905a5ecfa49f5647))
+* Upload 1 file(s) ([ae12e52](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/ae12e52088959252adf05e18d13535db90485473))
+* Upload 16 file(s) ([c118dc3](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/c118dc3a6344b46f5e4700138269db0192308c81))
+* Upload 16 file(s) ([56767a1](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/56767a1a5363eaa1593095650d0441279fd8a3de))
+* Upload 7 file(s) ([cb1bf05](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/cb1bf05cec962caeecc5ea5383ee60ecf68337e1))
+* Upload 12 file(s) ([6489b13](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/6489b1334637c66b5dff58fcc0e1001cc786e9c8))
+* Upload 11 file(s) ([9a2a627](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/9a2a6273b4198be0e5e6aa245bcfd639129ac949))
+* Upload 10 file(s) ([11a3d17](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/11a3d1756fd8e3cbf0939b4bca4d41ecea5287bd))
+* Upload 12 file(s) ([e29be34](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/e29be34350c0c2caa5c300b5583335c39217e439))
+* Upload 2 file(s) ([82b7f42](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/82b7f42145c8a8a8a9bdf36191277b443a706949))
+* Upload 2 file(s) ([7196cf9](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/7196cf92ef004f092015711a55a9853d4ae6f497))
+* Upload 2 file(s) ([78c2286](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/78c2286b54f440e5f4e42068a5ab097f7bc63bcd))
+* Upload 2 file(s) ([ada1111](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/ada1111f87488c5da72e35173765bc247f0ec774))
+* Upload 2 file(s) ([403a246](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/403a246257cf2253d7e2b523d20c5880559b4f44))
+* Upload 1 file(s) ([c7acb1c](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/c7acb1cda941c3edb0899d5fccdaf1889a5514de))
+* Upload 27 file(s) ([6d7faa1](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/6d7faa19422fab10a9036d7be049ff3cd481c096))
+* Initial commit ([1b8a810](https://github.com/BlazeFTL/Morphe-Patch-Builder/commit/1b8a81071318a20767f9175556df0fb4783d61b2))
+
