@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -155,6 +156,7 @@ private fun MainBody(
     snack: SnackbarHostState
 ) {
     val cs = MaterialTheme.colorScheme
+    val floating = th.bar == BarStyle.Floating
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -163,9 +165,14 @@ private fun MainBody(
         bottomBar = { BottomNav(tab, th.bar, onTab) },
         snackbarHost = { SnackbarHost(snack) }
     ) { inner ->
+        val top = inner.calculateTopPadding()
+        val barSpace = if (floating) inner.calculateBottomPadding() else 0.dp
         AnimatedContent(
             targetState = tab,
-            modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(inner),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(if (floating) PaddingValues(top = top) else inner)
+                .consumeWindowInsets(if (floating) PaddingValues(top = top) else inner),
             transitionSpec = { tabTransition(th.tabAnim) },
             label = "tabs"
         ) { t ->
@@ -174,7 +181,7 @@ private fun MainBody(
                     .fillMaxSize()
                     .imePadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 8.dp + barSpace),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 when (t) {
