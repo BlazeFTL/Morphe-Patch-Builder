@@ -73,7 +73,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
     val f = Releaser.form(s)
     val key = "${f.owner}/${f.repo}"
     LaunchedEffect(key, s.cbToken, f.remoteOk) { vm.loadReleases() }
-    LaunchedEffect(key, r.loadedFor, r.latestTag, f.branch, s.cbToken) { vm.loadCommits() }
+    LaunchedEffect(key, r.loadedFor, r.latestTag, f.branch, s.cbToken, r.commitsFor) { vm.loadCommits() }
     val canPublish = f.remoteOk && s.cbToken.isNotBlank() && f.fileName.isNotEmpty() && !r.busy && !s.busy
 
     SectionCard("Where it goes") {
@@ -229,7 +229,7 @@ internal fun ReleaseTab(s: UiState, vm: MainViewModel, goRepo: () -> Unit, goSet
                 BtnContent(Icons.AutoMirrored.Rounded.OpenInNew, "Open release page")
             }
         }
-        if (r.bundleError.isEmpty() && r.updateBundle) {
+        if (r.bundleError.isEmpty() && r.updateBundle && (s.git?.behind ?: 0) > 0) {
             Text(
                 "Codeberg now has one newer commit than your folder. Use \"Get latest\" in the Repository tab if you want it here.",
                 style = MaterialTheme.typography.bodySmall,

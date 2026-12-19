@@ -12,10 +12,21 @@ data class RepoEntry(
     val version: String = "",
     val localOnly: Boolean = false,
     val autoSync: Boolean = false,
-    val autoMinutes: Int = 15
+    val autoMinutes: Int = 15,
+    val pins: List<String> = emptyList()
 )
 
 data class GitChange(val code: String, val path: String)
+
+data class MirrorPlan(
+    val branch: String,
+    val isNew: Boolean = false,
+    val same: Boolean = false,
+    val added: Int = 0,
+    val changed: Int = 0,
+    val deleted: Int = 0,
+    val files: List<GitChange> = emptyList()
+)
 
 data class GitInfo(
     val path: String,
@@ -90,6 +101,35 @@ object GitParse {
             local = local,
             remoteBranches = remotes
         )
+    }
+
+    fun plan(text: String): MirrorPlan? {
+        if (text.isBlank()) return null
+        var branch = ""
+        var isNew = false
+        var same = false
+        var added = 0
+        var changed = 0
+        var deleted = 0
+        val files = ArrayList<GitChange>()
+        for (raw in text.lineSequence()) {
+            val line = raw.trimEnd('\r')
+            val i = line.indexOf('|')
+            if (i <= 0) continue
+            val key = line.substring(0, i)
+            val v = line.substring(i + 1)
+            when (key) {
+                "BR" -> branch = v.trim()
+                "NEW" -> isNew = true
+                "SAME" -> same = true
+                "NA" -> added = v.trim().toIntOrNull() ?: 0
+                "NM" -> changed = v.trim().toIntOrNull() ?: 0
+                "ND" -> deleted = v.trim().toIntOrNull() ?: 0
+                "A", "M", "D" -> if (v.isNotEmpty()) files.add(GitChange(key, v))
+            }
+        }
+        if (branch.isEmpty()) return null
+        return MirrorPlan(branch, isNew, same, added, changed, deleted, files)
     }
 
     private fun change(v: String): GitChange? {

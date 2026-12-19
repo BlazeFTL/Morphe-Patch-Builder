@@ -11,6 +11,8 @@ const val CB_HOST = "codeberg.org"
 const val GIT_LOG = "git.log"
 const val GIT_STATUS = "git-status.txt"
 const val GIT_OUT = "git-out.txt"
+const val GIT_PLAN = "git-plan.txt"
+const val DEFAULT_ZIP = "/storage/emulated/0/Download/MppBuilder/zips"
 
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("mppb", Context.MODE_PRIVATE)
@@ -65,6 +67,18 @@ class Prefs(context: Context) {
         get() = sp.getString("lastMpp", "") ?: ""
         set(v) = str("lastMpp", v)
 
+    var zipOut: String
+        get() = sp.getString("zipOut", "") ?: ""
+        set(v) = str("zipOut", v)
+
+    var zipPatch: Boolean
+        get() = sp.getBoolean("zipPatch", true)
+        set(v) = sp.edit().putBoolean("zipPatch", v).apply()
+
+    var zipExt: Boolean
+        get() = sp.getBoolean("zipExt", true)
+        set(v) = sp.edit().putBoolean("zipExt", v).apply()
+
     var theme: ThemeSettings
         get() = ThemeSettings.parse(sp.getString("theme", "") ?: "")
         set(v) = str("theme", v.toJson())
@@ -82,7 +96,10 @@ class Prefs(context: Context) {
                     version = o.optString("version"),
                     localOnly = o.optBoolean("localOnly"),
                     autoSync = o.optBoolean("autoSync"),
-                    autoMinutes = o.optInt("autoMinutes", 15).coerceIn(1, 1440)
+                    autoMinutes = o.optInt("autoMinutes", 15).coerceIn(1, 1440),
+                    pins = o.optJSONArray("pins")?.let { arr ->
+                        List(arr.length()) { j -> arr.optString(j) }.filter { x -> x.isNotEmpty() }
+                    } ?: emptyList()
                 )
             }.filter { it.path.isNotEmpty() }
         }.getOrDefault(emptyList())
@@ -99,6 +116,7 @@ class Prefs(context: Context) {
                         .put("localOnly", it.localOnly)
                         .put("autoSync", it.autoSync)
                         .put("autoMinutes", it.autoMinutes)
+                        .put("pins", JSONArray(it.pins))
                 )
             }
             str("repos", a.toString())

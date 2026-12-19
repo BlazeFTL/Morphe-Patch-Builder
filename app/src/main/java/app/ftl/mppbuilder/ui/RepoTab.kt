@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import app.ftl.mppbuilder.GitChange
 import app.ftl.mppbuilder.GitInfo
+import app.ftl.mppbuilder.MirrorPlan
 import app.ftl.mppbuilder.MainViewModel
 import app.ftl.mppbuilder.PathUtil
 import app.ftl.mppbuilder.RepoEntry
@@ -234,7 +235,8 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                                         vm.gitPush("")
                                     }
                                 },
-                                onReplace = { dlg = Dlg.Discard }
+                                onReplace = { dlg = Dlg.Discard },
+                                onMirror = vm::gitMirrorPlan
                             )
                         }
                     }
@@ -243,6 +245,8 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
         }
 
         if (g != null && g.isRepo && !repo.localOnly) AutoSyncCard(s, repo, g, vm)
+
+        ZipCard(s, vm)
 
         if (s.gitError.isNotEmpty()) ErrorCard(s.gitError)
 
@@ -297,6 +301,11 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
         }
         null -> Unit
     }
+
+    val plan = s.mirror
+    if (plan != null && g != null) {
+        MirrorDialog(plan, g, vm::dismissMirror) { msg -> vm.gitMirror(msg) }
+    }
 }
 
 @Composable
@@ -337,7 +346,14 @@ private fun changeLabel(code: String): String = when (code) {
 }
 
 @Composable
-private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onUpload: () -> Unit, onReplace: () -> Unit) {
+private fun GitBlock(
+    g: GitInfo,
+    vm: MainViewModel,
+    idle: Boolean,
+    onUpload: () -> Unit,
+    onReplace: () -> Unit,
+    onMirror: () -> Unit
+) {
     var menu by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme
     val host = g.remoteName
@@ -419,6 +435,13 @@ private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onUpload: () 
         ) { BtnContent(Icons.Rounded.CloudUpload, "Upload") }
     }
 
+    ExpButton(
+        onClick = onMirror,
+        enabled = idle,
+        kind = BtnKind.Outlined,
+        modifier = Modifier.fillMaxWidth().height(WideH)
+    ) { BtnContent(Icons.Rounded.Sync, "Make $host match this folder") }
+
     Column(
         Modifier
             .fillMaxWidth()
@@ -439,6 +462,11 @@ private fun GitBlock(g: GitInfo, vm: MainViewModel, idle: Boolean, onUpload: () 
             } else {
                 "Sends ${g.ahead} saved ${plural(g.ahead, "commit", "commits")} to $host."
             }
+        )
+        InfoRow(
+            icon = Icons.Rounded.Sync,
+            title = "Make $host match this folder",
+            body = "This folder is the master copy. You see the list first, then $host gets one commit that makes it identical. Files that exist only on $host are deleted, even from newer commits."
         )
     }
 
@@ -734,6 +762,110 @@ private fun UploadDialog(g: GitInfo, onDismiss: () -> Unit, onConfirm: (String) 
                 Text(
                     if (deletes.isEmpty()) "Upload" else "Upload and delete ${deletes.size}",
                     color = if (deletes.isEmpty()) Color.Unspecified else cs.error
+                )
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+
+@Composable
+private fun MirrorDialog(p: MirrorPlan, g: GitInfo, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var msg by remember { mutableStateOf("") }
+    val cs = MaterialTheme.colorScheme
+    val host = g.remoteName
+    val dels = p.files.filter { it.code == "D" }
+    val rest = p.files.filter { it.code != "D" }
+    val noop = p.same && g.ahead == 0 && g.behind == 0
+    AlertDialog(
+        containerColor = cs.surfaceContainerHigh,
+        onDismissRequest = onDismiss,
+        title = { Text("Make $host match this folder?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    when {
+                        p.isNew -> "Branch ${p.branch} is not on $host yet. It will be created from this folder."
+                        p.same -> "$host already has exactly these files."
+                        else -> "${p.branch} on $host gets one new commit: ${p.added} added, ${p.changed} changed, ${p.deleted} deleted. History is kept."
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                if (g.behind > 0 && !p.isNew) {
+                    Text(
+                        "$host has ${g.behind} newer ${plural(g.behind, "commit", "commits")}. Their changes to these files are overwritten by this folder.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+                if (g.ahead > 0) {
+                    Text(
+                        "Your ${g.ahead} ${plural(g.ahead, "commit", "commits")} not uploaded yet become part of this one commit.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+                if (dels.isNotEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().background(cs.errorContainer, RoundedCornerShape(14.dp)).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            "${p.deleted} ${plural(p.deleted, "file", "files")} will be DELETED from $host",
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onErrorContainer
+                        )
+                        dels.take(8).forEach {
+                            Text(it.path, fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = cs.onErrorContainer)
+                        }
+                        if (p.deleted > 8) Text("+${p.deleted - 8} more", color = cs.onErrorContainer, fontSize = 11.sp)
+                    }
+                }
+                if (rest.isNotEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().background(cs.surfaceContainerHighest, RoundedCornerShape(14.dp)).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        rest.take(8).forEach {
+                            Text(
+                                (if (it.code == "A") "New  " else "Edit  ") + it.path,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp
+                            )
+                        }
+                        val more = p.added + p.changed - 8
+                        if (more > 0) Text("+$more more", fontSize = 11.sp, color = cs.onSurfaceVariant)
+                    }
+                }
+                if (!noop) {
+                    TextField(
+                        value = msg,
+                        onValueChange = { msg = it },
+                        label = { Text("Commit message") },
+                        placeholder = { Text("fix: what changed") },
+                        shape = RoundedCornerShape(20.dp),
+                        colors = softColors(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        "Release notes are built from commit messages. Start with fix:, feat:, bump: or perf: to list it.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (noop) onDismiss() else onConfirm(msg) }) {
+                Text(
+                    when {
+                        noop -> "Close"
+                        p.same -> "Align history"
+                        p.deleted > 0 -> "Mirror and delete ${p.deleted}"
+                        else -> "Mirror"
+                    },
+                    color = if (!noop && p.deleted > 0) cs.error else Color.Unspecified
                 )
             }
         },

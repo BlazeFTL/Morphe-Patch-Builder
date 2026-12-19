@@ -5,6 +5,8 @@ ST="$LOGDIR/git-status.txt"
 OUT="$LOGDIR/git-out.txt"
 TMP="$LOGDIR/.git-last.txt"
 STF="$LOGDIR/.git-st.txt"
+PLAN="$LOGDIR/git-plan.txt"
+PRAW="$LOGDIR/.git-plan-raw.txt"
 : > "$LOG"
 rm -f "$OUT"
 echo RUNNING > "$ST"
@@ -276,6 +278,93 @@ op_push() {
   MSG="Pushed $AHEAD commit(s) to $BR"
 }
 
+mfail() {
+  unset GIT_INDEX_FILE
+  [ -z "$IDX" ] || rm -f "$IDX"
+  fail "$@"
+}
+
+mirror_base() {
+  BR="$(G symbolic-ref --short -q HEAD 2>/dev/null)"
+  [ -n "$BR" ] || fail "Detached HEAD. Switch to a branch first."
+  run fetch --prune origin || fail "Fetch failed. $ERR"
+  BASESHA=""
+  if G rev-parse --verify --quiet "refs/remotes/origin/$BR" >/dev/null; then
+    BASESHA="$(G rev-parse "refs/remotes/origin/$BR")"
+  fi
+  GD="$(G rev-parse --absolute-git-dir 2>/dev/null)"
+  [ -n "$GD" ] || fail "Cannot find the git directory."
+  IDX="$GD/mpp-mirror.index"
+  rm -f "$IDX"
+  export GIT_INDEX_FILE="$IDX"
+  if [ -n "$BASESHA" ]; then
+    run read-tree "$BASESHA" || mfail "Cannot read the remote files. $ERR"
+  fi
+  run add -A || mfail "Stage failed. $ERR"
+  TREE="$(G write-tree 2>/dev/null)"
+  unset GIT_INDEX_FILE
+  rm -f "$IDX"
+  [ -n "$TREE" ] || fail "Cannot read the files in this folder."
+  BASETREE=""
+  [ -z "$BASESHA" ] || BASETREE="$(G rev-parse "$BASESHA^{tree}" 2>/dev/null)"
+}
+
+op_mirrorplan() {
+  need_repo
+  mirror_base
+  rm -f "$PLAN"
+  {
+    echo "BR|$BR"
+    [ -n "$BASESHA" ] || echo "NEW|1"
+    if [ -n "$BASESHA" ] && [ "$TREE" = "$BASETREE" ]; then echo "SAME|1"; fi
+  } > "$PLAN.tmp"
+  if [ -n "$BASESHA" ] && [ "$TREE" != "$BASETREE" ]; then
+    G diff-tree -r --name-status --no-renames "$BASETREE" "$TREE" 2>/dev/null | awk -F '\t' 'NF>=2 { print $1 "|" $2 }' > "$PRAW"
+    {
+      echo "NA|$(grep -c '^A|' "$PRAW")"
+      echo "NM|$(grep -c '^M|' "$PRAW")"
+      echo "ND|$(grep -c '^D|' "$PRAW")"
+      { grep '^D|' "$PRAW"; grep '^M|' "$PRAW"; grep '^A|' "$PRAW"; } | head -n 400
+    } >> "$PLAN.tmp"
+    rm -f "$PRAW"
+  fi
+  mv -f "$PLAN.tmp" "$PLAN"
+  MSG="Compared"
+}
+
+op_mirror() {
+  need_repo
+  mirror_base
+  CM="${A1:-Mirror folder from MPP Builder}"
+  if [ -z "$BASESHA" ]; then
+    if [ -n "$(G status --porcelain=v1 -uall 2>/dev/null)" ]; then
+      run add -A || fail "Stage failed. $ERR"
+      run commit -m "$CM" || fail "Commit failed. $ERR"
+    fi
+    run push -u origin "$BR" || fail "Push failed. $ERR"
+    MSG="Created $BR on the remote"
+    return 0
+  fi
+  if [ "$TREE" = "$BASETREE" ]; then
+    OLDH="$(G rev-parse HEAD 2>/dev/null)"
+    if [ "$OLDH" != "$BASESHA" ]; then
+      G update-ref "refs/heads/$BR" "$BASESHA" || fail "Cannot move $BR."
+      run reset -q || fail "Reset failed. $ERR"
+    fi
+    run branch --set-upstream-to="origin/$BR" "$BR" || true
+    MSG="Already identical"
+    return 0
+  fi
+  NEW="$(G commit-tree "$TREE" -p "$BASESHA" -m "$CM" 2>>"$LOG")"
+  [ -n "$NEW" ] || fail "Cannot create the commit."
+  run push origin "$NEW:refs/heads/$BR" || fail "Push failed. $ERR"
+  G update-ref -m "mirror" "refs/heads/$BR" "$NEW" || fail "Cannot move $BR."
+  run reset -q || fail "Reset failed. $ERR"
+  run fetch --prune origin || true
+  run branch --set-upstream-to="origin/$BR" "$BR" || true
+  MSG="Remote now matches this folder"
+}
+
 op_discard() {
   need_repo
   run fetch --prune origin || fail "Fetch failed. $ERR"
@@ -301,6 +390,8 @@ case "$OP" in
   checkout) op_checkout ;;
   push) op_push ;;
   discard) op_discard ;;
+  mirrorplan) op_mirrorplan ;;
+  mirror) op_mirror ;;
   *) fail "Unknown operation: $OP" ;;
 esac
 

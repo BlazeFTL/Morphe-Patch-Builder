@@ -57,6 +57,17 @@ data class ReleaseUi(
     val commitsLoading: Boolean = false
 )
 
+data class ZipUi(
+    val busy: Boolean = false,
+    val label: String = "",
+    val done: Int = 0,
+    val total: Int = 0,
+    val path: String = "",
+    val size: Long = 0,
+    val note: String = "",
+    val error: String = ""
+)
+
 data class UiState(
     val repos: List<RepoEntry> = emptyList(),
     val activePath: String = "",
@@ -89,7 +100,14 @@ data class UiState(
     val lastCheck: Long = 0,
     val autoNote: String = "",
     val lastMpp: String = "",
-    val rel: ReleaseUi = ReleaseUi()
+    val rel: ReleaseUi = ReleaseUi(),
+    val zip: ZipUi = ZipUi(),
+    val zipOut: String = DEFAULT_ZIP,
+    val zipPatch: Boolean = true,
+    val zipExt: Boolean = true,
+    val layout: RepoLayout? = null,
+    val layoutFor: String = "",
+    val mirror: MirrorPlan? = null
 ) {
     val active: RepoEntry? get() = repos.firstOrNull { it.path == activePath }
     val task: String get() = active?.task ?: DEFAULT_TASK
@@ -148,7 +166,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             cbUser = prefs.cbUser,
             cbEmail = prefs.cbEmail,
             cbToken = prefs.cbToken,
-            lastMpp = prefs.lastMpp
+            lastMpp = prefs.lastMpp,
+            zipOut = prefs.zipOut.ifEmpty { DEFAULT_ZIP },
+            zipPatch = prefs.zipPatch,
+            zipExt = prefs.zipExt
         )
     }
 
@@ -208,6 +229,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(lastCheck = System.currentTimeMillis(), autoNote = msg) }
             if (msg.startsWith("Auto-synced")) {
                 scan(a.path, keepTask = true)
+                bumpCommits()
                 _events.tryEmit(msg)
             }
         }
@@ -279,7 +301,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         baseline = 0L
         probeFailed = false
         _state.update {
-            it.copy(activePath = path, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi(), lastCheck = 0, autoNote = "")
+            it.copy(activePath = path, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi(), lastCheck = 0, autoNote = "", layout = null, layoutFor = "", mirror = null, zip = ZipUi())
         }
         scan(path, keepTask = true)
         gitRefresh()
@@ -301,7 +323,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         baseline = 0L
         probeFailed = false
         _state.update {
-            it.copy(repos = repos, activePath = path, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi(), lastCheck = 0, autoNote = "")
+            it.copy(repos = repos, activePath = path, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi(), lastCheck = 0, autoNote = "", layout = null, layoutFor = "", mirror = null, zip = ZipUi())
         }
         scan(path, keepTask = existing)
     }
@@ -314,7 +336,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         prefs.active = next
         baseline = 0L
         _state.update {
-            it.copy(repos = repos, activePath = next, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi(), lastCheck = 0, autoNote = "")
+            it.copy(repos = repos, activePath = next, git = null, gitError = "", gitLog = "", tasks = emptyList(), rel = ReleaseUi(), lastCheck = 0, autoNote = "", layout = null, layoutFor = "", mirror = null, zip = ZipUi())
         }
         if (next.isNotEmpty()) {
             scan(next, keepTask = true)
@@ -403,7 +425,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun gitSync() {
         val r = _state.value.active ?: return
-        runGit("pull", r.path, label = "Syncing") { scan(r.path, keepTask = true) }
+        runGit("pull", r.path, label = "Syncing") {
+            scan(r.path, keepTask = true)
+            bumpCommits()
+        }
     }
 
     fun gitFetch() {
@@ -413,7 +438,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun gitPush(message: String) {
         val r = _state.value.active ?: return
-        runGit("push", r.path, message.trim(), label = "Pushing")
+        runGit("push", r.path, message.trim(), label = "Pushing") { bumpCommits() }
     }
 
     fun gitCheckout(branch: String) {
@@ -423,7 +448,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun gitDiscard() {
         val r = _state.value.active ?: return
-        runGit("discard", r.path, label = "Resetting") { scan(r.path, keepTask = true) }
+        runGit("discard", r.path, label = "Resetting") {
+            scan(r.path, keepTask = true)
+            bumpCommits()
+        }
     }
 
     private fun runGit(
@@ -448,6 +476,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             dir.mkdirs()
             File(dir, GIT_LOG).writeText("")
             File(dir, GIT_OUT).delete()
+            File(dir, GIT_PLAN).delete()
             File(dir, GIT_STATUS).writeText("QUEUED")
         }.isSuccess
         if (!prepared) {
@@ -531,6 +560,135 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         if (ok && !quiet) _events.tryEmit(msg)
+    }
+
+    private fun bumpCommits() = editRelease { it.copy(commitsFor = "") }
+
+    fun gitMirrorPlan() {
+        val r = _state.value.active ?: return
+        runGit("mirrorplan", r.path, label = "Comparing with the remote") {
+            val plan = runCatching { GitParse.plan(File(LOG_DIR, GIT_PLAN).readText()) }.getOrNull()
+            _state.update { it.copy(mirror = plan) }
+        }
+    }
+
+    fun gitMirror(message: String) {
+        val r = _state.value.active ?: return
+        _state.update { it.copy(mirror = null) }
+        runGit("mirror", r.path, message.trim(), label = "Making the remote match") {
+            scan(r.path, keepTask = true)
+            bumpCommits()
+        }
+    }
+
+    fun dismissMirror() {
+        _state.update { it.copy(mirror = null) }
+    }
+
+    private fun syncAfterRelease() {
+        val s = _state.value
+        val a = s.active ?: return
+        val g = s.git ?: return
+        if (a.localOnly || !g.isRepo) return
+        if (g.ahead > 0 || g.changes.any { it.code != "?" }) return
+        runGit("pull", a.path, label = "Getting the release commit") {
+            scan(a.path, keepTask = true)
+            bumpCommits()
+        }
+    }
+
+    fun setZipOut(v: String) {
+        prefs.zipOut = v
+        _state.update { it.copy(zipOut = v) }
+    }
+
+    fun setZipPatch(v: Boolean) {
+        prefs.zipPatch = v
+        _state.update { it.copy(zipPatch = v) }
+    }
+
+    fun setZipExt(v: Boolean) {
+        prefs.zipExt = v
+        _state.update { it.copy(zipExt = v) }
+    }
+
+    fun togglePin(rel: String) {
+        if (rel.isEmpty()) return
+        updateActive { r -> r.copy(pins = if (rel in r.pins) r.pins - rel else r.pins + rel) }
+    }
+
+    fun loadLayout(force: Boolean = false) {
+        val a = _state.value.active ?: return
+        if (!force && _state.value.layout != null && _state.value.layoutFor == a.path) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val l = RepoZip.detect(File(a.path))
+            _state.update { if (it.activePath == a.path) it.copy(layout = l, layoutFor = a.path) else it }
+        }
+    }
+
+    fun zipApp(name: String) {
+        val s = _state.value
+        val layout = s.layout ?: return
+        val withPatch = s.zipPatch
+        val withExt = s.zipExt
+        if (!withPatch && !withExt) {
+            _events.tryEmit("Tick Patch and/or Ext")
+            return
+        }
+        runZip(name, RepoZip.safeName(name) + ".zip") { root, out ->
+            RepoZip.app(root, layout, name, withPatch, withExt, out)
+        }
+    }
+
+    fun zipExtension(name: String) {
+        val extRoot = _state.value.layout?.extRoot?.ifEmpty { null } ?: "extensions"
+        runZip(name, RepoZip.safeName(name) + "-extension.zip") { root, out ->
+            RepoZip.tree(root, "$extRoot/$name", out)
+        }
+    }
+
+    fun zipFolder(rel: String) {
+        val repo = _state.value.active ?: return
+        val label = if (rel.isEmpty()) repo.name else rel.substringAfterLast('/')
+        runZip(label, RepoZip.safeName(label) + ".zip") { root, out -> RepoZip.tree(root, rel, out) }
+    }
+
+    fun zipRepo() {
+        val repo = _state.value.active ?: return
+        val name = File(repo.path).name
+        runZip(name, RepoZip.safeName(name) + ".zip") { root, out -> RepoZip.tree(root, "", out) }
+    }
+
+    private fun runZip(label: String, fileName: String, build: (File, File) -> ZipJob) {
+        val s = _state.value
+        val repo = s.active ?: return
+        if (s.zip.busy) return
+        val root = File(repo.path)
+        val outDir = File(s.zipOut.ifBlank { DEFAULT_ZIP })
+        _state.update { it.copy(zip = ZipUi(busy = true, label = label)) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val r = runCatching {
+                if (!root.isDirectory) throw IllegalStateException("Folder not found: ${repo.path}")
+                val job = build(root, outDir)
+                if (job.files.isEmpty()) throw IllegalStateException("Nothing to zip here.")
+                val dest = File(outDir, fileName)
+                val size = RepoZip.write(job.files, dest) { d, t ->
+                    _state.update { st -> st.copy(zip = st.zip.copy(done = d, total = t)) }
+                }
+                ZipDone(dest.absolutePath, size, job.files.size, job.extNames)
+            }
+            r.onSuccess { d ->
+                val note = buildString {
+                    append(d.count).append(" files")
+                    if (d.extNames.isNotEmpty()) append(", ext: ").append(d.extNames.joinToString(", "))
+                }
+                _state.update { it.copy(zip = ZipUi(path = d.path, size = d.size, note = note)) }
+                _events.tryEmit("Saved " + File(d.path).name)
+            }
+            r.onFailure { e ->
+                _state.update { it.copy(zip = ZipUi(error = e.message ?: "Zip failed.")) }
+            }
+        }
     }
 
     fun setLocalOnly(v: Boolean) = updateActive { it.copy(localOnly = v) }
@@ -646,6 +804,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                     loadReleases(force = true)
+                    if (d.bundleUpdated) syncAfterRelease()
                 }
                 .onFailure { e -> editRelease { it.copy(busy = false, error = e.message.orEmpty()) } }
         }
