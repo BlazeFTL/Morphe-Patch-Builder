@@ -277,7 +277,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun updateRepoUrl(path: String, url: String) {
-        val repos = _state.value.repos.map { if (it.path == path) it.copy(url = url) else it }
+        val repos = _state.value.repos.map { if (it.path == path) it.copy(url = url, localOnly = false) else it }
         prefs.repos = repos
         _state.update { it.copy(repos = repos) }
     }
@@ -415,6 +415,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         runGit("link", r.path, url, branch.trim(), "Connecting") {
             updateRepoUrl(r.path, url)
             scan(r.path, keepTask = true)
+            bumpCommits()
+            _state.update { it.copy(mirror = null, lastCheck = 0, autoNote = "") }
         }
     }
 
@@ -559,7 +561,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             )
         }
-        if (ok && !quiet) _events.tryEmit(msg)
+        if (!quiet && msg.isNotBlank()) _events.tryEmit(msg)
     }
 
     private fun bumpCommits() = editRelease { it.copy(commitsFor = "") }

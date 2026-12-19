@@ -155,6 +155,8 @@ internal fun iconFor(title: String): ImageVector = when {
     else -> Icons.Rounded.Build
 }
 
+internal val LocalPageScroll = androidx.compose.runtime.compositionLocalOf<androidx.compose.foundation.ScrollState?> { null }
+
 @Composable
 internal fun IconBadge(
     icon: ImageVector,

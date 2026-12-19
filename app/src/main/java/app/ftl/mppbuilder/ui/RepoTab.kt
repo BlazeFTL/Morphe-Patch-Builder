@@ -89,13 +89,16 @@ import app.ftl.mppbuilder.MirrorPlan
 import app.ftl.mppbuilder.MainViewModel
 import app.ftl.mppbuilder.PathUtil
 import app.ftl.mppbuilder.RepoEntry
+import app.ftl.mppbuilder.RemoteUrl
 import app.ftl.mppbuilder.RepoNames
 import app.ftl.mppbuilder.UiState
 import app.ftl.mppbuilder.CB_HOST
+import app.ftl.mppbuilder.CbRepo
 
 private sealed interface Dlg {
     data object CloneUrl : Dlg
     data object Link : Dlg
+    data object LinkPicker : Dlg
     data object Push : Dlg
     data object Discard : Dlg
     data object Remove : Dlg
@@ -107,7 +110,13 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
     val ctx = LocalContext.current
     var dlg by remember { mutableStateOf<Dlg?>(null) }
     var showLog by remember { mutableStateOf(false) }
-    LaunchedEffect(s.gitError) { if (s.gitError.isNotEmpty()) showLog = true }
+    val pageScroll = LocalPageScroll.current
+    LaunchedEffect(s.gitError) {
+        if (s.gitError.isNotEmpty()) {
+            showLog = true
+            pageScroll?.animateScrollTo(0)
+        }
+    }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let { PathUtil.treeToPath(it) }?.let(vm::addFolder)
     }
@@ -118,6 +127,7 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
     if (s.gitRunning && s.gitLabel.isNotEmpty()) BusyCard(s.gitLabel, -1, null)
 
     if (repo == null) {
+        if (s.gitError.isNotEmpty()) ErrorCard(s.gitError)
         SectionCard("Add a repository") {
             Text(
                 "Download a repository from Codeberg, paste a link to one, or use a folder you already have on this phone.",
@@ -166,6 +176,8 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
             )
         }
 
+        if (s.gitError.isNotEmpty()) ErrorCard(s.gitError)
+
         AppCard {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -187,8 +199,11 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                     }
                     RepoMenu(
                         enabled = idle && g != null && g.isRepo && !repo.localOnly,
+                        linkEnabled = idle && g != null,
+                        linked = g?.isRepo == true,
                         remote = g?.remoteName ?: "remote",
                         onFetch = vm::gitFetch,
+                        onLink = { dlg = Dlg.Link },
                         onRemove = { dlg = Dlg.Remove }
                     )
                 }
@@ -207,7 +222,11 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                     }
                     !g.isRepo -> {
                         Text(
-                            "This folder is not linked to a Codeberg or GitHub repository yet. Link it to upload changes or make releases.",
+                            if (g.broken) {
+                                "The link between this folder and its repository is broken. Its git data is missing, for example after Termux was cleared. Link it again. Your files stay as they are."
+                            } else {
+                                "This folder is not linked to a Codeberg or GitHub repository yet. Link it to upload changes or make releases."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -218,6 +237,7 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
                         ) { BtnContent(Icons.Rounded.Link, "Link to a repository") }
                     }
                     else -> {
+                        LinkRow(g, idle) { dlg = Dlg.Link }
                         LocalOnlyRow(repo.localOnly, idle) { vm.setLocalOnly(it) }
                         if (repo.localOnly) {
                             Text(
@@ -248,15 +268,13 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
 
         ZipCard(s, vm)
 
-        if (s.gitError.isNotEmpty()) ErrorCard(s.gitError)
-
         if (s.gitLog.isNotBlank()) {
             CollapsibleLogCard("Git log", s.gitLog, ctx, showLog) { showLog = !showLog }
         }
     }
 
     when (dlg) {
-        Dlg.Picker -> CodebergSheet(s, vm) { dlg = null }
+        Dlg.Picker -> CodebergSheet(s, vm, { dlg = null }, null)
         Dlg.CloneUrl -> UrlDialog(
             title = "Download from a link",
             confirm = "Download",
@@ -266,14 +284,28 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
             dlg = null
             vm.cloneRepo(url, "", branch)
         }
-        Dlg.Link -> UrlDialog(
-            title = "Link to a repository",
-            confirm = "Link",
-            initial = if (s.cbUser.isNotEmpty() && repo != null) "https://$CB_HOST/${s.cbUser}/${repo.name}" else "",
-            onDismiss = { dlg = null }
-        ) { url, branch ->
+        Dlg.Link -> {
+            val cur = g?.remote.orEmpty().ifEmpty { repo?.url.orEmpty() }
+            val onCb = cur.isNotEmpty() && RemoteUrl.parse(cur)?.host.equals(CB_HOST, true)
+            UrlDialog(
+                title = if (g?.isRepo == true) "Change linked repository" else "Link to a repository",
+                confirm = "Link",
+                initial = when {
+                    onCb -> cur
+                    s.cbUser.isNotEmpty() && repo != null -> "https://$CB_HOST/${s.cbUser}/${repo.name}"
+                    else -> cur
+                },
+                hint = "Your files stay as they are. The folder is pointed at the repository's copy of the branch, so any difference shows up as edits you can upload.",
+                onDismiss = { dlg = null },
+                onPick = { dlg = Dlg.LinkPicker }
+            ) { url, branch ->
+                dlg = null
+                vm.linkActive(url, branch)
+            }
+        }
+        Dlg.LinkPicker -> CodebergSheet(s, vm, { dlg = null }) { r ->
             dlg = null
-            vm.linkActive(url, branch)
+            vm.linkActive(r.cloneUrl, "")
         }
         Dlg.Push -> if (g != null) {
             UploadDialog(g, { dlg = null }) { msg ->
@@ -305,6 +337,34 @@ internal fun RepoTab(s: UiState, vm: MainViewModel) {
     val plan = s.mirror
     if (plan != null && g != null) {
         MirrorDialog(plan, g, vm::dismissMirror) { msg -> vm.gitMirror(msg) }
+    }
+}
+
+@Composable
+private fun LinkRow(g: GitInfo, enabled: Boolean, onChange: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val where = g.remoteShort.ifEmpty { "No remote set" }
+    val br = g.branch.ifEmpty { if (g.head.isNotEmpty()) "detached ${g.head}" else "" }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(cs.surfaceContainerHighest, RoundedCornerShape(20.dp))
+            .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconBadge(Icons.Rounded.Link, container = cs.secondaryContainer, tint = cs.onSecondaryContainer, size = 34.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Linked to ${g.remoteName}", style = MaterialTheme.typography.labelLarge)
+            Text(
+                if (br.isEmpty()) where else "$where  ·  $br",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        TextButton(onClick = onChange, enabled = enabled) { Text("Change") }
     }
 }
 
@@ -385,6 +445,14 @@ private fun GitBlock(
                 )
             }
         }
+    }
+
+    if (g.branch.isEmpty()) {
+        Text(
+            "Not on a branch. Upload and Make $host match switch to the default branch for you. Your files stay as they are.",
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant
+        )
     }
 
     Text(summary(g), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
@@ -661,7 +729,15 @@ private fun AddMenu(onCodeberg: () -> Unit, onUrl: () -> Unit, onFolder: () -> U
 }
 
 @Composable
-private fun RepoMenu(enabled: Boolean, remote: String, onFetch: () -> Unit, onRemove: () -> Unit) {
+private fun RepoMenu(
+    enabled: Boolean,
+    linkEnabled: Boolean,
+    linked: Boolean,
+    remote: String,
+    onFetch: () -> Unit,
+    onLink: () -> Unit,
+    onRemove: () -> Unit
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = "More") }
@@ -671,6 +747,12 @@ private fun RepoMenu(enabled: Boolean, remote: String, onFetch: () -> Unit, onRe
                 leadingIcon = { Icon(Icons.Rounded.Sync, contentDescription = null) },
                 enabled = enabled,
                 onClick = { open = false; onFetch() }
+            )
+            DropdownMenuItem(
+                text = { Text(if (linked) "Change linked repository" else "Link to a repository") },
+                leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
+                enabled = linkEnabled,
+                onClick = { open = false; onLink() }
             )
             DropdownMenuItem(
                 text = { Text("Remove from this list") },
@@ -686,7 +768,9 @@ private fun UrlDialog(
     title: String,
     confirm: String,
     initial: String,
+    hint: String = "",
     onDismiss: () -> Unit,
+    onPick: (() -> Unit)? = null,
     onConfirm: (String, String) -> Unit
 ) {
     var url by remember { mutableStateOf(initial) }
@@ -697,8 +781,18 @@ private fun UrlDialog(
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (hint.isNotEmpty()) {
+                    Text(
+                        hint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 PathField("Repository URL", url, { url = it }, null, KeyboardType.Uri)
                 PathField("Branch (optional)", branch, { branch = it }, null)
+                if (onPick != null) {
+                    TextButton(onClick = onPick) { Text("Choose from my Codeberg repositories") }
+                }
             }
         },
         confirmButton = {
@@ -888,7 +982,7 @@ private fun ConfirmDialog(title: String, body: String, confirm: String, onDismis
 }
 
 @Composable
-private fun CodebergSheet(s: UiState, vm: MainViewModel, onDismiss: () -> Unit) {
+private fun CodebergSheet(s: UiState, vm: MainViewModel, onDismiss: () -> Unit, onPick: ((CbRepo) -> Unit)?) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var q by remember { mutableStateOf("") }
     LaunchedEffect(s.cbToken) {
@@ -925,11 +1019,15 @@ private fun CodebergSheet(s: UiState, vm: MainViewModel, onDismiss: () -> Unit) 
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
                     items(list, key = { it.fullName }) { r ->
                         val dest = s.reposDir.trimEnd('/') + "/" + RepoNames.folder(r.name)
-                        val added = s.repos.any { it.path == dest }
+                        val added = onPick == null && s.repos.any { it.path == dest }
                         ListItem(
                             modifier = Modifier.clickable {
-                                onDismiss()
-                                vm.cloneRepo(r.cloneUrl, r.name, "")
+                                if (onPick != null) {
+                                    onPick(r)
+                                } else {
+                                    onDismiss()
+                                    vm.cloneRepo(r.cloneUrl, r.name, "")
+                                }
                             },
                             headlineContent = { Text(r.name, fontWeight = FontWeight.SemiBold) },
                             supportingContent = {

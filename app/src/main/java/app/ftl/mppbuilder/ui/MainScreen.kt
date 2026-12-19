@@ -55,6 +55,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -176,21 +177,24 @@ private fun MainBody(
             transitionSpec = { tabTransition(th.tabAnim) },
             label = "tabs"
         ) { t ->
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 8.dp + barSpace),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                when (t) {
-                    0 -> RepoTab(s, vm)
-                    1 -> BuildTab(s, vm, { onTab(0) }) { onTab(2) }
-                    2 -> ReleaseTab(s, vm, { onTab(0) }) { onTab(3) }
-                    else -> SetupTab(s, vm, onTheme)
+            val pageScroll = rememberScrollState()
+            CompositionLocalProvider(LocalPageScroll provides pageScroll) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .imePadding()
+                        .verticalScroll(pageScroll)
+                        .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 8.dp + barSpace),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    when (t) {
+                        0 -> RepoTab(s, vm)
+                        1 -> BuildTab(s, vm, { onTab(0) }) { onTab(2) }
+                        2 -> ReleaseTab(s, vm, { onTab(0) }) { onTab(3) }
+                        else -> SetupTab(s, vm, onTheme)
+                    }
+                    Spacer(Modifier.height(16.dp))
                 }
-                Spacer(Modifier.height(16.dp))
             }
         }
     }

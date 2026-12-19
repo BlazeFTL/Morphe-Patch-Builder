@@ -31,6 +31,7 @@ data class MirrorPlan(
 data class GitInfo(
     val path: String,
     val isRepo: Boolean = true,
+    val broken: Boolean = false,
     val branch: String = "",
     val head: String = "",
     val last: String = "",
@@ -45,6 +46,7 @@ data class GitInfo(
 ) {
     val dirty: Boolean get() = changeTotal > 0
     val remoteName: String get() = RemoteUrl.label(remote)
+    val remoteShort: String get() = RemoteUrl.short(remote)
     val branches: List<String> get() = (local + remoteBranches).distinct().sorted()
 }
 
@@ -53,6 +55,7 @@ object GitParse {
         if (text.isBlank()) return null
         var path = ""
         var notRepo = false
+        var broken = false
         var branch = ""
         var head = ""
         var last = ""
@@ -72,6 +75,7 @@ object GitParse {
             when (line.substring(0, i)) {
                 "PATH" -> path = v.trim()
                 "NOTREPO" -> notRepo = true
+                "BROKEN" -> broken = true
                 "BRANCH" -> branch = v.trim()
                 "HEAD" -> head = v.trim()
                 "LAST" -> last = v.trim()
@@ -89,6 +93,7 @@ object GitParse {
         return GitInfo(
             path = path,
             isRepo = !notRepo,
+            broken = broken,
             branch = branch,
             head = head,
             last = last,
@@ -197,6 +202,13 @@ object RemoteUrl {
     fun parse(url: String): Ref? {
         val m = pattern.find(url.trim()) ?: return null
         return Ref(m.groupValues[1], m.groupValues[2], m.groupValues[3])
+    }
+
+    fun short(url: String): String {
+        val u = url.trim()
+        if (u.isEmpty()) return ""
+        val r = parse(u) ?: return u.replace(Regex("://[^/@]*@"), "://")
+        return "${r.host}/${r.owner}/${r.repo}"
     }
 
     fun label(url: String): String {

@@ -13,6 +13,7 @@ echo RUNNING > "$ST"
 exec >>"$LOG" 2>&1
 termux-wake-lock 2>/dev/null
 export GIT_TERMINAL_PROMPT=0 GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60 LC_ALL=C
+export GIT_CEILING_DIRECTORIES="$(dirname "$DEST")"
 GNAME="${GNAME:-MPP Builder}"
 GMAIL="${GMAIL:-mppbuilder@localhost}"
 AUTH=""
@@ -32,18 +33,24 @@ G() {
 emit() {
   [ -z "$NOGIT" ] || return 0
   [ -d "$DEST" ] || return 0
-  if [ ! -e "$DEST/.git" ]; then
-    printf 'PATH|%s\nNOTREPO|1\n' "$DEST" > "$OUT"
-    return 0
-  fi
+  case "$(repo_state)" in
+    none)
+      printf 'PATH|%s\nNOTREPO|1\n' "$DEST" > "$OUT"
+      return 0
+      ;;
+    broken)
+      printf 'PATH|%s\nNOTREPO|1\nBROKEN|1\n' "$DEST" > "$OUT"
+      return 0
+      ;;
+  esac
   cd "$DEST" 2>/dev/null || return 0
   {
     echo "PATH|$DEST"
     echo "BRANCH|$(G symbolic-ref --short -q HEAD 2>/dev/null)"
     echo "HEAD|$(G rev-parse --short HEAD 2>/dev/null)"
     echo "LAST|$(G log -1 --format='%h %s' 2>/dev/null | cut -c1-120)"
-    echo "REMOTE|$(G remote get-url origin 2>/dev/null)"
-    EUP="$(G rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)"
+    echo "REMOTE|$(G remote get-url origin 2>/dev/null | sed -E 's#://[^/@ ]*@#://#')"
+    EUP="$(G rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)" || EUP=""
     echo "UPSTREAM|$EUP"
     if [ -n "$EUP" ]; then
       ELR="$(G rev-list --left-right --count 'HEAD...@{u}' 2>/dev/null)"
@@ -90,6 +97,54 @@ setauth() {
   fi
 }
 
+repo_state() {
+  if [ ! -e "$DEST/.git" ]; then
+    echo none
+    return 0
+  fi
+  if (cd "$DEST" 2>/dev/null && G rev-parse --git-dir >/dev/null 2>&1); then
+    echo ok
+  else
+    echo broken
+  fi
+}
+
+have_remote() {
+  G show-ref --verify --quiet "refs/remotes/origin/$1"
+}
+
+default_branch() {
+  DB=""
+  G remote set-head origin -a >/dev/null 2>&1
+  DB="$(G symbolic-ref --short -q refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')"
+  if [ -z "$DB" ] || ! have_remote "$DB"; then
+    DB=""
+    for C in main master; do
+      if have_remote "$C"; then
+        DB="$C"
+        break
+      fi
+    done
+  fi
+  if [ -z "$DB" ]; then
+    DB="$(G for-each-ref --format='%(refname)' refs/remotes/origin 2>/dev/null | sed -n 's#^refs/remotes/origin/##p' | grep -v '^HEAD$' | head -n 1)"
+  fi
+}
+
+attach_branch() {
+  BR="$(G symbolic-ref --short -q HEAD 2>/dev/null)"
+  [ -z "$BR" ] || return 0
+  default_branch
+  [ -n "$DB" ] || DB="main"
+  BR="$DB"
+  echo "HEAD was detached. Switching to branch $BR. Files stay as they are."
+  G symbolic-ref HEAD "refs/heads/$BR" || fail "Cannot switch to branch $BR."
+  if have_remote "$BR"; then
+    run reset -q "origin/$BR" || fail "Reset failed. $ERR"
+    run branch --set-upstream-to="origin/$BR" "$BR" || true
+  fi
+}
+
 gitdir_for() {
   mkdir -p "$HOME/.mpp-git"
   printf '%s/.mpp-git/%s-%s' "$HOME" "$(basename "$DEST")" "$(printf '%s' "$DEST" | cksum | cut -d' ' -f1)"
@@ -98,12 +153,14 @@ gitdir_for() {
 need_repo() {
   [ -d "$DEST" ] || fail "Folder not found: $DEST"
   cd "$DEST" 2>/dev/null || fail "Cannot open $DEST"
-  [ -e .git ] || fail "Not a git repository. Use Connect to link it to a remote."
+  [ -e .git ] || fail "Not a git repository. Link it to a remote first."
+  [ "$(repo_state)" = ok ] || fail "The git link of this folder is broken. Link it again."
   setauth "$(G remote get-url origin 2>/dev/null)"
 }
 
 upstream() {
-  G rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null
+  U="$(G rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)" || return 0
+  printf '%s' "$U"
 }
 
 op_clone() {
@@ -135,41 +192,57 @@ op_link() {
   setauth "$URL"
   GD="$(gitdir_for)"
   FRESH=""
-  if [ -d .git ]; then
+  RS="$(repo_state)"
+  if [ "$RS" = broken ]; then
+    if [ -f .git ]; then
+      echo "Removing the broken .git link file"
+      rm -f .git
+      RS=none
+    else
+      fail "This folder has a damaged .git folder. Delete it and link again."
+    fi
+  fi
+  if [ "$RS" = none ]; then
+    FRESH=1
+    rm -rf "$GD"
+    run init --separate-git-dir="$GD" -b main "$DEST" || fail "Init failed. $ERR"
+    git --git-dir="$GD" config --unset core.worktree >/dev/null 2>&1
+  elif [ -d .git ]; then
     rm -rf "$GD"
     cp -r .git "$GD" || fail "Cannot move .git into Termux storage"
     rm -rf .git
     printf 'gitdir: %s\n' "$GD" > .git
     git --git-dir="$GD" config --unset core.worktree >/dev/null 2>&1
-  elif [ ! -e .git ]; then
-    FRESH=1
-    rm -rf "$GD"
-    run init --separate-git-dir="$GD" -b main "$DEST" || fail "Init failed. $ERR"
-    git --git-dir="$GD" config --unset core.worktree >/dev/null 2>&1
   fi
-  if G remote get-url origin >/dev/null 2>&1; then
+  OLDURL="$(G remote get-url origin 2>/dev/null)"
+  if [ -n "$OLDURL" ]; then
     run remote set-url origin "$URL" || fail "Cannot set remote. $ERR"
   else
     run remote add origin "$URL" || fail "Cannot add remote. $ERR"
   fi
   run fetch --prune origin || fail "Fetch failed. $ERR"
-  if [ -n "$FRESH" ]; then
-    if [ -z "$BR" ]; then
-      G remote set-head origin -a >/dev/null 2>&1
-      BR="$(G symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')"
-      [ -n "$BR" ] || BR="main"
-    fi
-    G show-ref --verify --quiet "refs/remotes/origin/$BR" || fail "Branch not found on remote: $BR"
-    G symbolic-ref HEAD "refs/heads/$BR"
-    run reset -q "origin/$BR" || fail "Reset failed. $ERR"
-    run branch --set-upstream-to="origin/$BR" "$BR" || fail "Cannot set upstream. $ERR"
-  else
-    CUR="$(G symbolic-ref --short -q HEAD 2>/dev/null)"
-    if [ -n "$CUR" ] && G show-ref --verify --quiet "refs/remotes/origin/$CUR"; then
-      run branch --set-upstream-to="origin/$CUR" "$CUR" || fail "Cannot set upstream. $ERR"
+  NREM="$(G for-each-ref --format='%(refname)' refs/remotes/origin 2>/dev/null | grep -vc '/HEAD$')"
+  if [ "${NREM:-0}" -eq 0 ]; then
+    MSG="Connected. The remote has no branches yet. Use Make the remote match this folder."
+    return 0
+  fi
+  CUR="$(G symbolic-ref --short -q HEAD 2>/dev/null)"
+  if [ -z "$BR" ]; then
+    if [ -z "$FRESH" ] && [ -n "$CUR" ] && have_remote "$CUR"; then
+      BR="$CUR"
+    else
+      default_branch
+      BR="$DB"
     fi
   fi
-  MSG="Connected to remote"
+  [ -n "$BR" ] || fail "Cannot find a branch on the remote."
+  have_remote "$BR" || fail "Branch not found on remote: $BR"
+  if [ -n "$FRESH" ] || [ "$BR" != "$CUR" ] || [ "$OLDURL" != "$URL" ]; then
+    G symbolic-ref HEAD "refs/heads/$BR" || fail "Cannot switch to branch $BR."
+    run reset -q "origin/$BR" || fail "Reset failed. $ERR"
+  fi
+  run branch --set-upstream-to="origin/$BR" "$BR" || fail "Cannot set upstream. $ERR"
+  MSG="Linked to $(printf '%s' "$URL" | sed -E 's#^[A-Za-z+.-]+://([^/@]*@)?##; s#\.git$##') ($BR)"
 }
 
 op_state() {
@@ -251,7 +324,10 @@ op_checkout() {
 op_push() {
   need_repo
   BR="$(G symbolic-ref --short -q HEAD 2>/dev/null)"
-  [ -n "$BR" ] || fail "Detached HEAD. Switch to a branch first."
+  if [ -z "$BR" ]; then
+    run fetch --prune origin || fail "Fetch failed. $ERR"
+    attach_branch
+  fi
   CM="${A1:-Update from MPP Builder}"
   if [ -n "$(G status --porcelain=v1 -uall 2>/dev/null)" ]; then
     run add -A || fail "Stage failed. $ERR"
@@ -285,9 +361,8 @@ mfail() {
 }
 
 mirror_base() {
-  BR="$(G symbolic-ref --short -q HEAD 2>/dev/null)"
-  [ -n "$BR" ] || fail "Detached HEAD. Switch to a branch first."
   run fetch --prune origin || fail "Fetch failed. $ERR"
+  attach_branch
   BASESHA=""
   if G rev-parse --verify --quiet "refs/remotes/origin/$BR" >/dev/null; then
     BASESHA="$(G rev-parse "refs/remotes/origin/$BR")"
